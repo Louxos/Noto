@@ -59,6 +59,14 @@ function Preview() {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  // La phase « Vérification de la signature / installation » ne tourne pas à l’infini :
+  // elle se termine automatiquement après un court délai, comme une vraie installation.
+  useEffect(() => {
+    if (phase !== 'installing') return;
+    const timer = window.setTimeout(() => setPhase('done'), 2_500);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
   const goAvailable = () => { reset(); setOpen(true); };
   const goInstalling = () => { setDownloadCompleted(true); setPhase('installing'); };
   const goDone = () => { setDownloadCompleted(true); setPhase('done'); };
@@ -70,6 +78,7 @@ function Preview() {
       <p style={{ margin: '0 0 18px', color: '#9aa0b5', fontSize: 13, lineHeight: 1.6 }}>
         Rejoue le popup Noto dans toutes ses phases, sans mise à jour réelle. Choisissez une action :
         le trace d’étapes indique à chaque instant ce qui est déjà fait et l’étape en cours.
+        À partir de la vérification, l’étape se termine automatiquement après quelques secondes.
       </p>
 
       <div className="preview-controls">
