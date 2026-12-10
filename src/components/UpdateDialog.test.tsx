@@ -39,9 +39,9 @@ describe('UpdateDialog', () => {
     expect(onInstall).toHaveBeenCalledOnce();
   });
 
-  it('n’affiche une barre déterminée qu’avec la taille réelle et les octets reçus', () => {
+  it('n’affiche une barre globale déterminée qu’avec la taille réelle et les octets reçus', () => {
     const { rerender } = render(<UpdateDialog {...defaults} phase="downloading" downloadedBytes={1_024} contentLength={4_096} />);
-    const progress = screen.getByRole('progressbar', { name: 'Progression réelle du téléchargement' });
+    const progress = screen.getByRole('progressbar', { name: 'Progression globale de la mise à jour' });
     expect(progress.getAttribute('aria-valuenow')).toBe('1024');
     expect(progress.getAttribute('aria-valuemax')).toBe('4096');
     expect(screen.getByText('25%')).toBeTruthy();
@@ -61,9 +61,11 @@ describe('UpdateDialog', () => {
     expect(steps.textContent).not.toContain('Fait');
   });
 
-  it('coche le téléchargement et active la vérification pendant l’installation', () => {
+  it('coche le téléchargement et montre la barre globale en cours pendant l’installation', () => {
     render(<UpdateDialog {...defaults} phase="installing" downloadedBytes={4_096} contentLength={4_096} downloadCompleted={true} />);
-    expect(screen.getByText('Vérification cryptographique en cours')).toBeTruthy();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('Vérification et installation');
+    expect(status.textContent).toContain('En cours…');
     const steps = screen.getByRole('list', { name: 'Étapes de la mise à jour' });
     expect(steps.textContent).toContain('Fait');
     expect(steps.textContent).toContain('En cours');
@@ -89,6 +91,16 @@ describe('UpdateDialog', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Fermer' })[1]);
     expect(onInstall).toHaveBeenCalledOnce();
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('affiche une barre globale unique pour le flux complet, pas une barre par étape', () => {
+    const { rerender } = render(<UpdateDialog {...defaults} phase="downloading" downloadedBytes={1_024} contentLength={4_096} />);
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+
+    rerender(<UpdateDialog {...defaults} phase="installing" downloadedBytes={4_096} contentLength={4_096} downloadCompleted={true} />);
+    // La barre reste globale : elle est indéterminée (non mesurable) pendant la vérification/installation.
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Vérification et installation');
   });
 
   it('calcule l’état des étapes sans inventer un état terminé non atteint', () => {

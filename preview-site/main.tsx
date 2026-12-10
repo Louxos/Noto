@@ -40,12 +40,13 @@ function Preview() {
     setError('');
   }, []);
 
-  // Simulateur de progression : le téléchargement avance réellement en octets reçus.
+  // Simulateur de progression : le téléchargement avance réellement en octets reçus,
+  // et se termine rapidement (environ 3 secondes) pour le test.
   useEffect(() => {
     if (phase !== 'downloading') return;
     const timer = window.setInterval(() => {
       setDownloadedBytes((current) => {
-        const next = current + Math.max(8_192, Math.round(TOTAL_BYTES / 120));
+        const next = current + Math.max(16_384, Math.round(TOTAL_BYTES / 40));
         if (next >= TOTAL_BYTES) {
           window.clearInterval(timer);
           setDownloadCompleted(true);
@@ -54,7 +55,7 @@ function Preview() {
         }
         return next;
       });
-    }, 120);
+    }, 70);
     return () => window.clearInterval(timer);
   }, [phase]);
 

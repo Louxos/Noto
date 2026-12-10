@@ -176,36 +176,36 @@ export function UpdateDialog({
             </div>
           </div>}
 
-          {phase === 'downloading' && <div className="update-operation" role="status" aria-live="polite">
-            <div className="update-progress-heading">
-              <span>{french ? 'Téléchargement' : 'Download'}</span>
-              <strong>{progress === null ? formatUpdateBytes(downloadedBytes) : `${progress}%`}</strong>
+          {/* Barre de progression globale : une seule barre pour le flux complet
+              (téléchargement → vérification → installation), pas une barre par étape. */}
+          {(phase === 'downloading' || phase === 'installing') && (
+            <div className="update-global-progress" role="status" aria-live="polite">
+              <div className="update-progress-heading">
+                <span>{phase === 'downloading' ? (french ? 'Téléchargement' : 'Download') : (french ? 'Vérification et installation' : 'Verifying and installing')}</span>
+                <strong>{phase === 'downloading' && progress !== null ? `${progress}%` : (phase === 'downloading' ? formatUpdateBytes(downloadedBytes) : (french ? 'En cours…' : 'In progress…'))}</strong>
+              </div>
+              {phase === 'downloading' && progress !== null
+                ? <div
+                    className="update-progress-track"
+                    role="progressbar"
+                    aria-label={french ? 'Progression globale de la mise à jour' : 'Overall update progress'}
+                    aria-valuemin={0}
+                    aria-valuemax={contentLength!}
+                    aria-valuenow={Math.min(downloadedBytes, contentLength!)}
+                    aria-valuetext={`${formatUpdateBytes(downloadedBytes)} / ${formatUpdateBytes(contentLength!)}`}
+                  >
+                    <span style={{ width: `${progress}%` }} />
+                  </div>
+                : <div className="update-progress-track is-indeterminate" aria-hidden="true"><span /></div>}
+              <small>{phase === 'downloading'
+                ? (progress !== null
+                  ? `${formatUpdateBytes(downloadedBytes)} ${french ? 'sur' : 'of'} ${formatUpdateBytes(contentLength!)}`
+                  : `${formatUpdateBytes(downloadedBytes)} ${french ? 'reçus · taille totale inconnue' : 'received · total size unknown'}`)
+                : (french
+                  ? 'Vérification cryptographique puis installation de l’installeur.'
+                  : 'Cryptographic verification, then the installer runs.')}</small>
             </div>
-            {progress !== null && <div
-              className="update-progress-track"
-              role="progressbar"
-              aria-label={french ? 'Progression réelle du téléchargement' : 'Actual download progress'}
-              aria-valuemin={0}
-              aria-valuemax={contentLength!}
-              aria-valuenow={Math.min(downloadedBytes, contentLength!)}
-              aria-valuetext={`${formatUpdateBytes(downloadedBytes)} / ${formatUpdateBytes(contentLength!)}`}
-            >
-              <span style={{ width: `${progress}%` }} />
-            </div>}
-            <small>{progress !== null
-              ? `${formatUpdateBytes(downloadedBytes)} ${french ? 'sur' : 'of'} ${formatUpdateBytes(contentLength!)}`
-              : `${formatUpdateBytes(downloadedBytes)} ${french ? 'reçus · taille totale inconnue' : 'received · total size unknown'}`}</small>
-          </div>}
-
-          {phase === 'installing' && <div className="update-install-state" role="status" aria-live="polite">
-            <LoaderCircle size={18} className="spin" />
-            <div>
-              <strong>{french ? 'Vérification cryptographique en cours' : 'Cryptographic verification in progress'}</strong>
-              <small>{french
-                ? 'Après vérification, l’installeur NSIS officiel affiche sa progression réelle. Noto redémarrera lorsque l’installation sera terminée.'
-                : 'After verification, the official NSIS installer displays its real progress. Noto will restart when installation is complete.'}</small>
-            </div>
-          </div>}
+          )}
 
           {phase === 'done' && <div className="update-done-state" role="status" aria-live="polite">
             <BadgeCheck size={18} />

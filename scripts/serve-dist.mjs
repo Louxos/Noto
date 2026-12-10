@@ -24,7 +24,6 @@ const MIME = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
-  '.json': 'application/json',
   '.map': 'application/json',
 };
 
@@ -43,16 +42,25 @@ const server = createServer(async (req, res) => {
     try {
       info = await stat(filePath);
     } catch {
-      // Fallback SPA : toute route inexistante renvoie l’application.
+      info = null;
+    }
+    // Un dossier (ou une route inexistante) renvoie l’application (fallback SPA).
+    const fileToServe = info?.isDirectory() ? join(root, 'index.html') : filePath;
+    try {
+      info = await stat(fileToServe);
+    } catch {
+      info = null;
+    }
+    if (!info) {
       const fallback = join(root, 'index.html');
       const data = await readFile(fallback);
       res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
       res.end(data);
       return;
     }
-    const data = await readFile(filePath);
+    const data = await readFile(fileToServe);
     res.writeHead(200, {
-      'Content-Type': MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream',
+      'Content-Type': MIME[extname(fileToServe).toLowerCase()] ?? 'application/octet-stream',
       'Cache-Control': 'no-cache',
     });
     res.end(data);

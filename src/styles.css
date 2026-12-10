@@ -582,6 +582,18 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
 .update-progress-heading strong { color: var(--accent-strong); font-variant-numeric: tabular-nums; }
 .update-progress-track { height: 7px; overflow: hidden; border-radius: 8px; background: color-mix(in srgb, var(--accent-strong) 17%, var(--surface)); }
 .update-progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent-strong); transition: width .15s linear; }
+.update-global-progress { padding: 12px 13px; border: 1px solid var(--accent-line); border-radius: 9px; background: var(--accent-soft); }
+/* Barre globale en état indéterminé (vérification/installation) : animée, sans pourcentage inventé. */
+.update-progress-track.is-indeterminate span {
+  width: 40% !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-strong) 22%, transparent), var(--accent-strong), color-mix(in srgb, var(--accent-strong) 22%, transparent));
+  background-size: 200% 100%;
+  animation: update-progress-indeterminate 1.1s linear infinite;
+}
+@keyframes update-progress-indeterminate {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(280%); }
+}
 .update-operation > small { display: block; margin-top: 7px; color: var(--muted); font-size: 8px; font-variant-numeric: tabular-nums; }
 .update-install-state, .update-error-state { display: flex; align-items: flex-start; gap: 10px; padding: 12px 13px; border: 1px solid var(--accent-line); border-radius: 9px; background: var(--accent-soft); }
 .update-install-state > svg { flex: 0 0 auto; margin-top: 1px; color: var(--accent-strong); }
