@@ -12,6 +12,10 @@ Les changements notables sont consignés ici, selon une version simplifiée de K
 - **Logos de section des Paramètres** (`src/styles.css`) : les icônes des rubriques, présentes dans le titre et les carteaux des sections, bénéficient d’un espacement accru par rapport au texte et d’un alignement sur la ligne du titre, pour ne plus être collées aux textes ou aux bulles.
 - **En-tête des Paramètres** (`src/components/SettingsModal.tsx`, `src/styles.css`) : le logo de section n’est plus dupliqué dans chaque carte de section — il reste unique dans l’en-tête, à côté du titre. Les actions (« Tout afficher », « Fermer les paramètres ») sont désormais intégrées sur la même ligne que le titre, en alignement épuré, au lieu d’être décrochées en dessous.
 
+### Amélioré
+- **Popup de mise à jour — animations et notes de version** (`src/components/UpdateDialog.tsx`, `src/styles.css`) : le popup s’anime — entrée escaldée des étapes, **coche animée** (cercle qui se trace puis trait qui se dessine) pour chaque étape qui passe à « Fait » et pour l’état « Mise à jour terminée », pop de fin et lueur sur la barre de progression globale. Les notes de version (« À découvrir dans cette version ») sont désormais rendues en **Markdown GFM** (titres, listes, accents, liens) via `react-markdown`, et la barre de progression reste globale sur l’ensemble du flux.
+- **Conformité i18n et versionning du popup** (`src/components/UpdateDialog.tsx`, `src/components/UpdateDialog.i18n.test.tsx`, `src/i18n/fr.json`, `src/i18n/en.json`) : toutes les chaînes du popup passent désormais par le catalogue `src/lib/i18n.ts` (`tLang`) au lieu du texte en dur, conformément aux standards de code du projet. Un test de conformité vérifie **en permanence** que chaque clé existe et est traduite en français **et** en anglais, que les deux langues sont couvertes (pas de texte en dur), et que les numéros de version affichés respectent le **SemVer** `vX.Y.Z`.
+
 ## [1.3.0] — 2026-12-02
 
 ### Ajouté

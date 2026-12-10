@@ -134,5 +134,71 @@
   "recents": {
     "eyebrow": "Your local history",
     "description": "Files you have recently opened on this device."
+  },
+  "update": {
+    "eyebrow": "STABLE UPDATE",
+    "close": "Close",
+    "title": {
+      "available": "A newer version is ready",
+      "downloading": "Downloading the update",
+      "installing": "Verifying and installing",
+      "done": "Update installed",
+      "error": "The update could not be installed"
+    },
+    "version": {
+      "installed": "INSTALLED VERSION",
+      "new": "NEW VERSION",
+      "stable": "Stable"
+    },
+    "steps": {
+      "ariaLabel": "Update steps",
+      "titles": {
+        "download": "Download",
+        "verify": "Signature verification",
+        "install": "Installation",
+        "finished": "Completed"
+      },
+      "states": {
+        "done": "Done",
+        "active": "In progress",
+        "pending": "Pending"
+      }
+    },
+    "description": {
+      "available": "Noto found an official release. Start the installation when you are ready; it will not begin without your approval.",
+      "downloading": "Downloading the official installer. The bytes actually received are shown below.",
+      "installing": "The download is complete. Noto is verifying the cryptographic signature, then starts the installer.",
+      "done": "The new version is installed. Noto restarts with this version.",
+      "error": "Noto did not install this version. Your current installation remains in place."
+    },
+    "releaseNotes": {
+      "title": "What’s new",
+      "empty": "A new stable version of Noto is available."
+    },
+    "progress": {
+      "download": "Download",
+      "installing": "Verifying and installing",
+      "inProgress": "In progress…",
+      "of": "of",
+      "receivedUnknown": "received · total size unknown",
+      "installingNote": "Cryptographic verification, then the installer runs.",
+      "ariaLabel": "Overall update progress"
+    },
+    "done": {
+      "state": "Update complete",
+      "restart": "Noto is restarting with version"
+    },
+    "error": {
+      "state": "No changes were made"
+    },
+    "trustNote": "The package is downloaded from Noto’s official releases and its cryptographic signature is checked before installation. No document or file path is sent.",
+    "footer": {
+      "later": "Later",
+      "install": "Download and install",
+      "downloading": "Secure download in progress…",
+      "installing": "Keep the installer window open.",
+      "close": "Close",
+      "retry": "Try again"
+    }
   }
 }
