@@ -21,7 +21,11 @@
 ## Fonctionnalités
 
 - **Mise à jour intégrée (depuis 1.2.0, fiabilisée en 1.2.1 et affinée en 1.2.2) :** vérification stable au démarrage, annonce non intrusive, téléchargement après accord, progression fondée sur les octets reçus et signature Tauri vérifiée avant l’installation. Sous Windows, le client respecte le magasin de certificats et le proxy système ; le bouton de contrôle reste lisible à faible largeur ; la version navigateur ne prétend pas installer l’application.
-- **Lecture :** Markdown, texte, nombreux formats de code/configuration, HTML sandboxé, CSV/TSV, PDF, images, présentations `.pptx`/`.odp`, documents `.docx`/`.odt`/`.rtf` et livres `.epub`.
+- **Lecteur PDF avancé (inspiré de Chrome)** : défilement vertical continu virtualisé ou page unique, vue une page ou double page côte à côte, zoom fluide (`+`/`-`, paliers, ajustement largeur/page, `Ctrl+molette`), rotation d’affichage et export d’une copie pivotée, couche de texte sélectionnable, recherche incrémentale avec surlignage sur les pages et compteur d’occurrences, volet latéral (miniatures, sommaire, repères, annotations), modes de lecture clair/sépia/sombre, déverrouillage des PDF protégés par mot de passe, propriétés du document, impression et envoi direct vers l’Atelier.
+- **Détection universelle des contenus cachés et instructions suspectes** (`Ctrl+Maj+Y`) : inspection locale en lecture seule exécutée automatiquement et sans blocage à l’ouverture (désactivable dans les Paramètres), avec indicateur discret en bas à droite lorsqu’un signalement notable est relevé. Couvre les PDF (texte invisible/transparent, blanc sur fond clair, taille microscopique, texte hors page, couches masquées, annotations, champs cachés, métadonnées), DOCX/PPTX/ODT/ODP/EPUB/XLSX/RTF (texte masqué `w:vanish`, notes de présentation, commentaires/révisions, feuilles masquées), HTML/SVG/Markdown/CSV/texte/code (blocs masqués CSS, commentaires, caractères Unicode invisibles, contrôles bidirectionnels, formules actives) et images (segments texte PNG/JPEG, EXIF/XMP, OCR local uniquement en mode approfondi après consentement), ainsi que le repérage heuristique prudent d’instructions destinées à une IA (FR/EN) et l’export du rapport (`.md`, `.txt`, `.html`, `.pdf`).
+- **Explorateur de fichiers local intégré** (`Ctrl+Maj+E`) : navigation par dossiers choisis par l’utilisateur (bureau Tauri confiné aux racines autorisées, ou mode navigateur avec sélecteur de dossier), fil d’Ariane, dossiers récents et épinglés, vues liste et grille, tri/filtrage, panneau d’aperçu et d’actions rapides, opérations confirmées et envoi groupé vers l’Atelier ou l’inspection de sécurité.
+- **Édition, Markdown, convertisseur rapide et comparaison étendue** : barre d’outils Markdown, sommaire repliable et copie des blocs de code en un clic, barre d’état de l’éditeur avec inspection des caractères invisibles, historique local de versions borné et sauvegarde automatique strictement opt-in, convertisseur rapide (`Ctrl+Maj+C`) limité aux conversions locales réelles, et comparateur (`Ctrl+Maj+D`) prenant en charge vues côte à côte/unifiée, texte extrait de PDF, comparaison visuelle d’images et empreintes SHA-256.
+- **Lecture :** Markdown, texte, nombreux formats de code/configuration, HTML sandboxé, CSV/TSV, PDF, images (dont navigation multi-pages TIFF et signalement des images animées), présentations `.pptx`/`.odp`, documents `.docx`/`.odt`/`.rtf` et livres `.epub`.
 - **Coloration syntaxique :** le code est coloré à la lecture **et pendant la frappe**, avec la palette GitHub de `highlight.js` (thèmes clair et sombre) et plus de trente langages, dont JSON avec commentaires (JSON5), Terraform/HCL, Solidity et Pkl. Les langages sans grammaire connue restent en texte simple, et la coloration s’efface au-delà de 200 000 caractères pour ne jamais ralentir la saisie.
 - **Diaporamas :** navigation au clavier et par boutons, mode plein écran, extraction locale du texte et des images courants. Les animations, transitions et mises en page complexes ne sont pas fidèlement reproduites.
 - **Bureautique et EPUB :** aperçu en lecture seule, reconstruit à partir du texte intégré ; Noto ne modifie pas le fichier source.
@@ -84,5 +88,16 @@ npm run tauri:build # installeur NSIS (à compiler sous Windows)
 - [Ajouter un viewer](docs/adding-a-viewer.md), [construire sous Windows](docs/build-windows.md)
 - [Contribuer](docs/contributing.md), [tests et vérifications](docs/tests.md)
 - [Feuille de route](ROADMAP.md), [journal des changements](CHANGELOG.md) et [rapport d’exécution](RAPPORT.md)
+- Gouvernance : [processus de contribution](docs/instructions/CONTRIBUTING.md), [pull requests](docs/instructions/PULL_REQUESTS.md), [standards de code](docs/development/CODING_STANDARDS.md), [convention de commits](docs/development/COMMIT_CONVENTION.md) et [vérifications et tests](docs/qa/TESTING.md)
 
-Des exemples sont disponibles dans [`examples/`](examples/). Noto est distribué sous licence [MIT](LICENSE).
+## Versionnement et gestion du travail
+
+Noto suit **SemVer** : tags `vX.Y.Z`, journal daté et procédure de publication, décrits dans le [versionnement](docs/releases/VERSIONING.md), la [procédure de publication](docs/releases/RELEASES.md) et la page [mises à jour](docs/releases/UPDATES.md). Chaque changement notable est consigné dans le [journal des changements](CHANGELOG.md) avant publication.
+
+**GitHub** héberge et versionne le code ; **LouxosLab** gère les projets, tickets et tâches — les pull requests y sont reliées (modèle actif dans [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)). GitHub Issues n’est pas requis pour suivre le travail.
+
+## Contribution, sécurité et licence
+
+Une question, une faille à signaler ou une proposition : voir [CONTRIBUTING.md](CONTRIBUTING.md), la [politique de sécurité](SECURITY.md) et le [code de conduite](CODE_OF_CONDUCT.md). Noto est distribué sous licence [MIT](LICENSE) ; le texte officiel du fichier `LICENSE` fait foi, résumé dans [docs/reference/LICENSE.md](docs/reference/LICENSE.md).
+
+Des exemples sont disponibles dans [`examples/`](examples/).

@@ -38,6 +38,8 @@ Une contribution n’est prête que si `npm run verify` passe. Les tests doivent
 
 ## Pull requests
 
+Le processus complet (relier un ticket LouxosLab, revue, fusion) est dans [`docs/instructions/CONTRIBUTING.md`](docs/instructions/CONTRIBUTING.md) et [`docs/instructions/PULL_REQUESTS.md`](docs/instructions/PULL_REQUESTS.md) ; les branches suivent [`docs/development/BRANCHING.md`](docs/development/BRANCHING.md), les commits [`docs/development/COMMIT_CONVENTION.md`](docs/development/COMMIT_CONVENTION.md), et la publication [`docs/releases/RELEASES.md`](docs/releases/RELEASES.md).
+
 - Décrivez le problème résolu, ce qui change pour l’utilisateur et les vérifications exécutées.
 - Un changement d’interface s’accompagne d’une capture réelle lorsque c’est possible.
 - Les commits restent lisibles ; le modèle de PR rappelle ces points.
