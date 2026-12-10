@@ -2510,11 +2510,13 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
   flex-direction: column;
   gap: 20px;
 }
-.chrome-settings-hero { display: flex; flex-direction: column; gap: 5px; }
+/* En-tête hero : titre et actions sur la même ligne, intégrés comme une vraie barre de section. */
+.chrome-settings-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .chrome-settings-hero-title {
   display: flex;
   align-items: flex-start;
   gap: 14px;
+  min-width: 0;
   margin: 0;
   font-size: 22px;
   font-weight: 700;
@@ -2523,7 +2525,7 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
 }
 /* Le logo de section se centre sur la ligne du titre, sans toucher le texte. */
 .chrome-settings-hero-title .settings-rail-icon.is-large { width: 38px; height: 38px; flex-basis: 38px; margin-top: -5px; border-radius: 11px; }
-.chrome-settings-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.chrome-settings-hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .chrome-settings-stack { display: flex; flex-direction: column; gap: 20px; }
 .chrome-settings-block { display: flex; flex-direction: column; gap: 10px; }
 .chrome-card-heading {
@@ -2533,8 +2535,6 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
   gap: 16px;
   flex-wrap: wrap;
 }
-/* Le logo de la section se centre sur le titre du carteau, sans coller au texte. */
-.chrome-card-heading .settings-rail-icon { margin-top: -2px; }
 .chrome-card-heading h3 { margin: 0; font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; }
 .chrome-card-heading-copy { display: flex; flex-direction: column; gap: 3px; max-width: 540px; }
 .chrome-card-heading-copy p { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }

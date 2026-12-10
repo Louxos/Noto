@@ -471,7 +471,6 @@ function SettingsPanels({
     const meta = SETTINGS_NAV_ITEMS.find((item) => item.id === id)!;
     return (
       <div className="chrome-card-heading">
-        <span className={`settings-rail-icon tone-${meta.tone}`}>{meta.icon}</span>
         <div className="chrome-card-heading-copy">
           <h3>{isFr ? meta.labelFr : meta.labelEn}</h3>
           {currentSection === 'all' && <p>{isFr ? meta.descFr : meta.descEn}</p>}
