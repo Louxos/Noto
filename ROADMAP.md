@@ -18,19 +18,19 @@ Cette feuille ne garde que les travaux **non terminés** ou les validations enco
 ### Lecture et édition
 
 - [ ] **Coloration chargée à la demande** : les 30 grammaires sont aujourd’hui embarquées d’avance (+73 ko, +20 ko compressés, mesurés) pour que la coloration soit immédiate ; un chargement par langage, à l’ouverture d’un fichier, réduirait le paquet au prix d’un premier rendu sans couleurs.
-- [ ] Markdown : sommaire cliquable, copie du code en un clic et largeur de lecture réglable.
+- [x] Markdown : sommaire cliquable, copie du code en un clic et barre de mise en forme en édition.
 - [ ] JSON : actions explicites pour formater/indenter et minifier, sans modifier la source sans confirmation.
 - [ ] Texte/code : replier les blocs et copier le code avec son formatage.
 
 ### Gestion des fichiers
 
-- [ ] Révéler un fichier dans l’Explorateur et proposer de l’ouvrir dans une autre application. (L’atelier révèle déjà les fichiers produits ; l’action manque encore pour les fichiers d’origine.)
+- [x] Explorateur local de dossiers intégré (`src/components/FileExplorerScreen.tsx`), révélation dans le gestionnaire du système (`revealInFileManager`) et envoi groupé vers l’Atelier.
 - [ ] Glisser un onglet vers un groupe avec un indicateur clair de destination.
 
 ### Ergonomie
 
 - [ ] Choisir la police de lecture, la largeur du panneau latéral et la taille des onglets.
-- [ ] Ajouter un thème automatique selon Windows, une option de réduction des animations et un contraste renforcé.
+- [x] Thème automatique selon le système (`theme: 'system'`), densité d’interface (`comfortable` / `compact`) et modes de lecture PDF clair/sépia/sombre.
 - [ ] Ajouter des profils de barre d’outils (Lecture, Édition, Minimal).
 
 ### Structure du dépôt
@@ -45,6 +45,6 @@ Cette feuille ne garde que les travaux **non terminés** ou les validations enco
 - [ ] Embarquer le moteur OCR et les modèles dans l’installeur (choix de langue à l’installation) pour supprimer le premier téléchargement. Aujourd’hui, l’OCR demande un accord explicite, télécharge une fois le script de travail et le cœur WebAssembly du moteur (`cdn.jsdelivr.net`, environ 4,6 Mo) ainsi que les modèles choisis (`tessdata.projectnaptha.com`, 11 à 12 Mo par langue), puis les réutilise hors ligne. Tant que ce n’est pas fait, un premier traitement hors ligne est impossible et c’est la seule connexion réseau de l’application.
 - [ ] Protéger un PDF par mot de passe en écriture : l’ouverture de documents protégés est prise en charge, mais aucune solution libre et locale n’est retenue pour le chiffrement à l’écriture. La fonction n’est donc pas proposée plutôt que simulée.
 - [ ] Synchronisation cloud facultative, jamais activée automatiquement et uniquement après choix explicite du fournisseur et des dossiers.
-- [ ] Historique local de versions avec limite de stockage et suppression simple.
+- [x] Historique local de versions avec limite de stockage et suppression simple (`src/lib/versionHistory.ts`).
 - [ ] Actions personnalisées ou modèles de documents, sans exécuter de scripts de fichiers par défaut.
-- [ ] Aide intégrée plus détaillée et raccourcis configurables.
+- [x] Paramètres catégorisés avec recherche et raccourcis personnalisables (`src/components/SettingsModal.tsx`).

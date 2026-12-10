@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FolderOpen, HardDriveDownload, ShieldCheck, Wrench } from 'lucide-react';
 import { ALL_OPERATIONS, operationsForFormat } from '../lib/operations';
-import { describeFormat, familyOf, type FormatId } from '../lib/documents/formats';
+import { describeFormat, familyOf, formatForDocument, type FormatId } from '../lib/documents/formats';
+import { analyzeFile } from '../lib/jobs/analysis';
 import { formatDuration, historyToMarkdown } from '../lib/reports';
 import { loadHistory, saveHistory, type HistoryEntry } from '../lib/history';
 import { createOutputWriter } from '../lib/jobs/output';
@@ -24,8 +25,10 @@ import './studio.css';
 export interface StudioRequest {
   /** Identifiant d’opération à présélectionner. */
   operationId?: string;
-  /** Chemins de fichiers à ajouter immédiatement. */
+  /** Chemins de fichiers à ajouter immédiatement (mode bureau). */
   paths?: string[];
+  /** Fichiers en mémoire à ajouter immédiatement (mode navigateur ou document ouvert). */
+  browserFiles?: File[];
   /** Filtre de départ par famille de formats. */
   family?: 'pdf' | 'image' | 'text' | 'office';
 }
@@ -39,12 +42,28 @@ export default function StudioScreen({ request, onClose }: { request?: StudioReq
   useEffect(() => {
     if (request?.paths?.length) {
       setPendingPaths(request.paths);
+    }
+    if (request?.browserFiles?.length) {
+      const incoming = request.browserFiles;
+      void Promise.all(incoming.map(async (f, idx) => {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const analyzed = analyzeFile({
+          id: `mem-${Date.now()}-${idx}-${f.name}`,
+          name: f.name,
+          format: formatForDocument(f.name),
+          bytes,
+        });
+        return { ...analyzed, bytes, addedAt: Date.now() };
+      })).then((items) => {
+        studio.addDocuments(items);
+        if (request?.operationId) studio.selectOperation(request.operationId);
+      });
       return;
     }
     if (request?.operationId) studio.selectOperation(request.operationId);
     // Le hook est stable : l’effet ne doit s’exécuter qu’à l’ouverture d’une nouvelle demande.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request?.operationId, request?.paths]);
+  }, [request?.operationId, request?.paths, request?.browserFiles]);
 
   useEffect(() => {
     if (!pendingPaths.length) return;

@@ -38,3 +38,7 @@ La seule connexion réseau que l’application peut initier concerne l’OCR, et
 ## Bonnes pratiques pour les utilisateurs
 
 Téléchargez Noto uniquement depuis la page [Releases](https://github.com/Louxos/Noto/releases) du dépôt officiel, comparez l’empreinte SHA-256 avec `SHA256SUMS.txt`, et n’exécutez pas un installeur provenant d’un autre site.
+
+## Politique et dépendances
+
+La structure de cette politique, ses règles de versions et de gestion des mises à jour de dépendances suivent le modèle LouxosCorporation : voir [`docs/qa/SECURITY.md`](docs/qa/SECURITY.md). La sécurité technique du produit est détaillée dans [`docs/security.md`](docs/security.md), et les procédures de publication et de mise à jour dans [`docs/releases/RELEASES.md`](docs/releases/RELEASES.md) et [`docs/releases/UPDATES.md`](docs/releases/UPDATES.md).

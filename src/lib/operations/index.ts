@@ -4,6 +4,7 @@ import { DOCUMENT_OPERATIONS } from './documentOperations';
 import { IMAGE_OPERATIONS } from './imageOperations';
 import { OCR_OPERATIONS } from './ocrOperations';
 import { PDF_OPERATIONS } from './pdfOperations';
+import { securityOperations } from './securityOperations';
 import type { Operation, OperationCategory } from './types';
 
 /**
@@ -19,6 +20,7 @@ export const ALL_OPERATIONS: Operation[] = [
   ...IMAGE_OPERATIONS,
   ...OCR_OPERATIONS,
   ...DOCUMENT_OPERATIONS,
+  ...securityOperations,
 ].sort((left, right) => left.label.localeCompare(right.label, 'fr'));
 
 export interface OperationCategoryDescriptor {
@@ -42,6 +44,7 @@ export const OPERATION_CATEGORIES: OperationCategoryDescriptor[] = [
   { id: 'office-convert', label: 'Documents bureautiques', description: 'DOCX, ODT, RTF, PPTX, ODP et EPUB vers PDF ou texte, sans exécuter de macros.' },
   { id: 'compare', label: 'Comparer', description: 'Différences entre documents, rapports et vérifications.' },
   { id: 'organize', label: 'Organiser', description: 'Archives ZIP, renommage en série, rangement.' },
+  { id: 'report', label: 'Inspection et sécurité', description: 'Détecter les contenus cachés, caractères invisibles et instructions suspectes en lecture seule.' },
 ];
 
 const BY_ID = new Map(ALL_OPERATIONS.map((operation) => [operation.id, operation]));
@@ -62,7 +65,7 @@ export function operationsInCategory(category: OperationCategory): Operation[] {
 export function operationsForFormat(format: FormatId): Operation[] {
   const family = familyOf(format);
   return ALL_OPERATIONS.filter((operation) => {
-    if (operation.inputs.formats === 'any') return operation.category === 'organize';
+    if (operation.inputs.formats === 'any') return operation.category === 'organize' || operation.category === 'report';
     if (operation.inputs.formats.includes(format)) return true;
     if (family === 'image' && operation.category === 'ocr' && operation.inputs.formats.includes('jpeg')) return true;
     return false;

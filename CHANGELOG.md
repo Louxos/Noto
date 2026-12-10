@@ -2,6 +2,25 @@
 
 Les changements notables sont consignés ici, selon une version simplifiée de Keep a Changelog.
 
+## [Non publié]
+
+## [1.3.0] — 2026-12-02
+
+### Ajouté
+- **Lecteur PDF complet** (`src/components/PdfViewer.tsx`) : défilement continu virtualisé et vue double page côte à côte, surlignage visuel des correspondances de recherche sur chaque page avec compteur et navigation, couche de texte sélectionnable, modes de lecture clair/sépia/sombre, déverrouillage par mot de passe, propriétés détaillées et export d’une copie pivotée sans toucher à l’original.
+- **Détecteur universel de contenus cachés et d’instructions suspectes** (`src/lib/docSecurity/`, `src/components/SecurityReportDialog.tsx`, `src/components/NotificationTray.tsx`) : inspection statique locale multi-format (PDF, DOCX/PPTX/ODT/ODP/EPUB/XLSX/RTF, Markdown, HTML/SVG, CSV/texte/code, métadonnées d’images), détection des caractères Unicode invisibles et contrôles bidirectionnels, repérage heuristique bilingue (FR/EN) des instructions d’injection destinées à une IA avec qualification explicite du niveau de preuve, analyse automatique non bloquante et annulable à l’ouverture, opération dédiée dans l’Atelier (`security.analyze`, `pdf.accessibility`) et export du rapport en `.md`, `.txt`, `.html` et `.pdf`.
+- **Explorateur de fichiers local intégré** (`src/components/FileExplorerScreen.tsx`, `src/lib/fileExplorer.ts`, commandes Tauri confinées dans `src-tauri/src/main.rs`) : ouverture de dossiers locaux, fil d’Ariane, favoris/épingles, vues liste et grille, aperçu latéral, opérations confirmées et actions groupées vers l’Atelier et l’inspection de sécurité.
+- **Éditeur, Markdown, convertisseur rapide et comparateur multi-format** : barre de mise en forme Markdown (`src/components/MarkdownToolbar.tsx`), sommaire latéral repliable et bouton de copie sur les blocs de code (`src/components/MarkdownViewer.tsx`), inspection des caractères invisibles et historique local de versions (`src/lib/versionHistory.ts`), navigation multi-pages TIFF (`src/components/ImageViewer.tsx`), convertisseur local rapide (`src/components/QuickConverterDialog.tsx`) et comparateur étendu aux vues unifiées, PDF, images et empreintes binaires SHA-256 (`src/components/TextDiffDialog.tsx`).
+- **Paramètres restructurés en 12 rubriques** (`src/components/SettingsModal.tsx`) : recherche instantanée dans les réglages, thème système automatique, densité d’interface, préférences PDF/éditeur/images/sécurité/notifications, sauvegarde automatique opt-in et personnalisation des raccourcis avec détection de conflits.
+
+### Modifié
+- **Paramètres en page plein écran** : la popup de réglages est remplacée par une vraie page de l’espace de travail ; la barre latérale se transforme en menu de rubriques à la Chrome, la recherche de réglage est collée en haut, la carte du thème est élevée avec pastille d’aperçu interactive et la lecture des sections est réglable.
+- **Rapport d’inspection épuré** : les constats sont repliés par défaut en tableau compact, les actions du dossier (explorer, ouvrir, copier le résumé) passent en icônes, la mise en garde se limite à un texte discret — et un bouton « Tout révéler » déplie tous les constats, active l’inspection des caractères invisibles dans l’éditeur avec surlignage des marqueurs ; l’état reste visible dans les Paramètres.
+- **Notifications** : toasts avec bouton « Annuler » pour les analyses, ouvertures de fichiers, comparaisons et sauvegardes ; aucune notification pour l’ouverture d’un fichier ou le changement de page.
+- **Accueil** : le bouton de démonstration « Tester fichiers piégés » a été retiré — les exemples restent dans `examples/` et dans le moteur d’inspection — ; l’écran d’accueil propose « Ouvrir un dossier » (`Ctrl+Maj+E`) et rappelle le glisser-déposer.
+- **Design System** : environ 1 800 lignes de styles pour les notifications, le rapport, le convertisseur, l’explorateur, les viewers PDF/images/comparaison et les barres de recherche, en thème clair comme en thème sombre.
+- **Documentation** : gouvernance adaptée au modèle de dépôt LouxosCorporation (`docs/instructions/`, `docs/development/`, `docs/qa/`, `docs/reference/`, `docs/releases/`, `docs/github/`), index et README mis à jour, modèle de pull request complété par le suivi LouxosLab.
+
 ## [1.2.2] — 2026-10-20
 
 ### Corrigé

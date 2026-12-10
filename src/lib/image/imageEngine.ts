@@ -185,23 +185,24 @@ async function loadHtmlImage(blob: Blob): Promise<HTMLImageElement> {
   }
 }
 
-export function decodeTiff(bytes: Uint8Array): DecodedImage {
+export function decodeTiff(bytes: Uint8Array, frameIndex = 0): DecodedImage {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const frames = UTIF.decode(buffer);
   if (!frames.length) throw new Error('Ce fichier TIFF ne contient aucune page lisible.');
-  const first = frames[0];
-  UTIF.decodeImage(buffer, first);
-  const rgba = UTIF.toRGBA8(first);
-  const canvas = createCanvas(first.width, first.height);
+  const safeIndex = Math.max(0, Math.min(frames.length - 1, Math.floor(frameIndex)));
+  const selected = frames[safeIndex];
+  UTIF.decodeImage(buffer, selected);
+  const rgba = UTIF.toRGBA8(selected);
+  const canvas = createCanvas(selected.width, selected.height);
   const context = context2d(canvas, true);
-  const pixels = new Uint8ClampedArray(first.width * first.height * 4);
+  const pixels = new Uint8ClampedArray(selected.width * selected.height * 4);
   pixels.set(rgba.subarray(0, pixels.length));
-  const imageData = new ImageData(pixels, first.width, first.height);
+  const imageData = new ImageData(pixels, selected.width, selected.height);
   context.putImageData(imageData, 0, 0);
   return {
     canvas,
-    width: first.width,
-    height: first.height,
+    width: selected.width,
+    height: selected.height,
     frameCount: frames.length,
     truncated: frames.length > 1,
     source: 'tiff',

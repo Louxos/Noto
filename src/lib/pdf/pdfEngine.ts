@@ -26,7 +26,8 @@ let pdfjsPromise: Promise<PdfjsModule> | null = null;
  */
 export function loadPdfjs(): Promise<PdfjsModule> {
   pdfjsPromise ??= (async () => {
-    const hasDom = typeof window !== 'undefined' && typeof document !== 'undefined';
+    const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? '');
+    const hasDom = typeof window !== 'undefined' && typeof document !== 'undefined' && !isJsdom;
     if (hasDom) {
       const pdfjs = await import('pdfjs-dist');
       const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
