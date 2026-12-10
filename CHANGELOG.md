@@ -9,6 +9,7 @@ Les changements notables sont consignés ici, selon une version simplifiée de K
 
 ### Modifié
 - **Popup de mise à jour refondu** (`src/components/UpdateDialog.tsx`) : la boîte de dialogue suit désormais un trace d’étapes numérotées visible en toutes phases — **Téléchargement**, **Vérification de la signature**, **Installation**, **Terminé** — avec coche pour les étapes déjà réalisées, point actif (en cours) pour l’étape courante et en attente pour le reste, afin de savoir exactement à quelle étape on en est. Une nouvelle phase **fait** confirme la fin avec la nouvelle version, les nouveautés (notes de version) restent bien visibles dans l’état « disponible », et le téléchargement est traité en premier avec les octets réellement reçus.
+- **Logos de section des Paramètres** (`src/styles.css`) : les icônes des rubriques, présentes dans le titre et les carteaux des sections, bénéficient d’un espacement accru par rapport au texte et d’un alignement sur la ligne du titre, pour ne plus être collées aux textes ou aux bulles.
 
 ## [1.3.0] — 2026-12-02
 
