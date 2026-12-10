@@ -4,6 +4,12 @@ Les changements notables sont consignés ici, selon une version simplifiée de K
 
 ## [Non publié]
 
+### Corrigé
+- **Mise à jour intégrée** : la clé publique minisign intégrée au shell (`plugins.updater.pubkey`) contenait la ligne de commentaire `untrusted comment: minisign public key: …` devant le payload base64. Le plugin updater base64-décode cette valeur telle quelle, ce qui provoquait `Invalid symbol 32, offset 9` au moment de vérifier la signature : la mise à jour était proposée puis refusée au clic sur « Télécharger et installer », sans toucher à l’installation en cours. La clé est désormais fournie en base64 brut (sans commentaire), et le workflow de release conserve uniquement la ligne de signature base64 dans `latest.json`, en validant son format avant publication.
+
+### Modifié
+- **Popup de mise à jour refondu** (`src/components/UpdateDialog.tsx`) : la boîte de dialogue suit désormais un trace d’étapes numérotées visible en toutes phases — **Téléchargement**, **Vérification de la signature**, **Installation**, **Terminé** — avec coche pour les étapes déjà réalisées, point actif (en cours) pour l’étape courante et en attente pour le reste, afin de savoir exactement à quelle étape on en est. Une nouvelle phase **fait** confirme la fin avec la nouvelle version, les nouveautés (notes de version) restent bien visibles dans l’état « disponible », et le téléchargement est traité en premier avec les octets réellement reçus.
+
 ## [1.3.0] — 2026-12-02
 
 ### Ajouté

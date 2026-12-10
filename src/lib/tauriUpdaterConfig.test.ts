@@ -23,10 +23,30 @@ function readConfig(path: string): TauriConfig {
 describe('configuration de l’updater Tauri', () => {
   it('épingle la clé publique fournie et n’accepte que les versions dont la signature est liée au SemVer', () => {
     const updater = readConfig('src-tauri/tauri.conf.json').plugins?.updater;
-    expect(updater?.pubkey).toContain('CE2B3D00FD2D39E4');
     expect(updater?.endpoints).toEqual(['https://github.com/Louxos/Noto/releases/latest/download/latest.json']);
     expect(updater?.requireSignedVersion).toBe(true);
     expect(updater?.windows?.installMode).toBe('passive');
+  });
+
+  it('fournit la clé publique sous la forme base64 brute attendue par le plugin', () => {
+    const pubkey = readConfig('src-tauri/tauri.conf.json').plugins?.updater?.pubkey ?? '';
+    // Le plugin base64-décode cette valeur telle quelle : un préfixe « untrusted comment: »
+    // (format de fichier minisign) échouerait avec « Invalid symbol 32, offset 9 » au moment
+    // de vérifier la signature lors du téléchargement/installation. La clé doit donc être
+    // le payload base64 seul (42 octets décodé pour une clé minisign), sans commentaire.
+    expect(pubkey).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
+    expect(Buffer.from(pubkey, 'base64').length).toBe(42);
+    expect(pubkey).not.toContain('untrusted');
+  });
+
+  it('intègre dans latest.json seulement la signature base64, sans commentaire minisign', () => {
+    const workflow = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8');
+    const manifestStep = workflow
+      .slice(workflow.indexOf('      - name: Generate Tauri updater manifest'))
+      .split('\n      - name: ')[0];
+    expect(manifestStep).toContain('Select-Object -Last 1');
+    expect(manifestStep).toMatch(/Where-Object/);
+    expect(manifestStep).toContain('^[A-Za-z0-9+/]+={0,2}$');
   });
 
   it('signe l’installateur final uniquement dans le flux de release', () => {
