@@ -558,7 +558,11 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
 
 /* Mise à jour Tauri signée : la barre n’est déterminée que par les octets réellement reçus. */
 .update-backdrop { z-index: 80; }
-.update-dialog { width: min(520px, 100%); max-height: min(760px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 28px 90px rgba(20, 20, 40, .3); animation: modal-in .2s ease-out; }
+.update-dialog { width: min(520px, 100%); max-height: min(760px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 28px 90px rgba(20, 20, 40, .3); animation: update-dialog-in .24s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes update-dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(.97); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
 .update-dialog-header { display: flex; align-items: center; gap: 12px; padding: 19px 21px 16px; border-bottom: 1px solid var(--line); }
 .update-dialog-mark { display: grid; place-items: center; width: 39px; height: 39px; flex: 0 0 39px; color: var(--accent-strong); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 12px; }
 .update-dialog-heading { min-width: 0; flex: 1; }
@@ -576,7 +580,20 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
 .update-dialog-description { margin: 15px 1px 13px; color: var(--muted); font-size: 10px; line-height: 1.65; }
 .update-release-notes { padding: 12px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
 .update-release-notes-title { margin-bottom: 7px; color: var(--text-strong); font-size: 9px; font-weight: 700; }
-.update-release-notes-content { max-height: 145px; overflow-y: auto; color: var(--muted); font-size: 9px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-release-notes-content { max-height: 168px; overflow-y: auto; color: var(--muted); font-size: 9px; line-height: 1.65; overflow-wrap: anywhere; }
+/* Rendu Markdown des notes de version */
+.update-release-notes-content p { margin: 0 0 7px; }
+.update-release-notes-content p:last-child { margin-bottom: 0; }
+.update-release-notes-content h1, .update-release-notes-content h2, .update-release-notes-content h3, .update-release-notes-content h4 {
+  margin: 9px 0 5px; color: var(--text-strong); font-size: 10px; font-weight: 750; line-height: 1.3;
+}
+.update-release-notes-content h3 { font-size: 9.5px; }
+.update-release-notes-content ul, .update-release-notes-content ol { margin: 5px 0 8px; padding-left: 15px; }
+.update-release-notes-content li { margin: 3px 0; }
+.update-release-notes-content li::marker { color: var(--accent-strong); }
+.update-release-notes-content strong { color: var(--text-strong); font-weight: 750; }
+.update-release-notes-content a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
+.update-release-notes-content code { padding: 1px 4px; border-radius: 4px; background: var(--surface-hover); font-size: 8.5px; }
 .update-operation { padding: 12px 13px; border: 1px solid var(--accent-line); border-radius: 9px; background: var(--accent-soft); }
 .update-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: var(--text); font-size: 9px; }
 .update-progress-heading strong { color: var(--accent-strong); font-variant-numeric: tabular-nums; }
@@ -630,11 +647,44 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
 .update-step-active .update-step-state { color: var(--accent-strong); }
 .update-step-pending { opacity: .62; }
 .update-step-pending .update-step-marker { color: var(--muted); }
-.update-done-state { display: flex; align-items: flex-start; gap: 10px; padding: 12px 13px; border: 1px solid color-mix(in srgb, var(--success) 28%, var(--line)); border-radius: 9px; background: var(--success-soft); }
+.update-done-state { display: flex; align-items: flex-start; gap: 10px; padding: 12px 13px; border: 1px solid color-mix(in srgb, var(--success) 28%, var(--line)); border-radius: 9px; background: var(--success-soft); animation: update-done-pop .42s cubic-bezier(.34,1.56,.64,1) both; }
 .update-done-state > svg { flex: 0 0 auto; margin-top: 1px; color: var(--success); }
 .update-done-state > div { display: flex; flex-direction: column; gap: 4px; }
 .update-done-state strong { color: var(--text-strong); font-size: 9px; }
 .update-done-state small { color: var(--muted); font-size: 8px; line-height: 1.55; }
+
+/* ---- Animations du popup : entrée des étapes, coche qui se trace, barre qui luit ---- */
+
+/* Entrée des étapes du trace (escaldée, une après l’autre). */
+@keyframes update-step-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.update-step { animation: update-step-in .38s ease-out both; }
+
+/* Coche animée : cercle qui se trace puis trait qui se dessine, avec un pop. */
+.check-mark { stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.check-mark circle, .check-mark path { fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.check-mark-animated { transform-origin: center; animation: check-pop-in .42s cubic-bezier(.34,1.56,.64,1) both; }
+.check-mark-animated circle { animation: check-draw .42s ease-out .06s forwards; }
+.check-mark-animated path { animation: check-draw .34s ease-out .26s forwards; }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+@keyframes check-pop-in {
+  0% { opacity: 0; transform: scale(.4); }
+  60% { opacity: 1; transform: scale(1.14); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Pop de l’état « Mise à jour terminée ». */
+@keyframes update-done-pop {
+  0% { opacity: 0; transform: scale(.96); }
+  60% { opacity: 1; transform: scale(1.02); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Lueur subtile sur la barre de téléchargement pendant le flux. */
+.update-progress-track span { box-shadow: 0 0 7px color-mix(in srgb, var(--accent-strong) 45%, transparent); }
+.update-progress-track.is-indeterminate span { box-shadow: 0 0 9px color-mix(in srgb, var(--accent-strong) 60%, transparent); }
 .indexed-search-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .indexed-search-folder { display: flex; align-items: center; gap: 7px; flex: 1 1 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 9px; }
 .indexed-search-folder svg { flex: 0 0 auto; color: var(--accent-strong); }

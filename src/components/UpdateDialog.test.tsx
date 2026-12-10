@@ -32,11 +32,27 @@ describe('UpdateDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Une version plus récente est prête' })).toBeTruthy();
     expect(screen.getByText('v1.1.0')).toBeTruthy();
     expect(screen.getByText('v1.2.0')).toBeTruthy();
-    expect(screen.getByText(/Mises à jour intégrées et vérifiées/)).toBeTruthy();
+    expect(screen.getByText('Mises à jour intégrées et vérifiées.')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Télécharger et installer' }));
     expect(onInstall).toHaveBeenCalledOnce();
+  });
+
+  it('rend les notes de version en Markdown (titre, liste et texte accentué)', () => {
+    const markdownUpdate = {
+      currentVersion: '1.1.0',
+      version: '1.2.0',
+      body: '## Nouvelle interface\n\n- **Vitesse** améliorée\n- Barre de progression globale\n\nLien : [documentation](https://example.com/doc).',
+    } as Update;
+    render(<UpdateDialog {...defaults} update={markdownUpdate} />);
+
+    expect(screen.getByText('Nouvelle interface')).toBeTruthy();
+    expect(screen.getByText((_, node) => node?.tagName === 'LI' && node?.textContent === 'Vitesse améliorée')).toBeTruthy();
+    expect(screen.getByText('Barre de progression globale')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'documentation' });
+    expect(link.getAttribute('href')).toBe('https://example.com/doc');
+    expect(link.getAttribute('target')).toBe('_blank');
   });
 
   it('n’affiche une barre globale déterminée qu’avec la taille réelle et les octets reçus', () => {

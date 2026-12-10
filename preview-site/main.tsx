@@ -8,7 +8,15 @@ import '../src/styles.css';
 const simulatedUpdate = {
   currentVersion: '1.2.2',
   version: '1.3.0',
-  body: 'Nouveau lecteur PDF complet avec recherche surlignée, détecteur universel de\ncontenus cachés et instructions suspectes, explorateur de fichiers local,\npopup de mise à jour refondu et bien plus.',
+  body: [
+    '### Nouveau lecteur PDF complet',
+    '',
+    '- Recherche surlignée dans le document',
+    '- Détecteur universel de contenus cachés et instructions suspectes',
+    '- Explorateur de fichiers local',
+    '',
+    '**Popup de mise à jour refondu**, avec barre de progression globale et vérification signée.',
+  ].join('\n'),
 } as unknown as Update;
 
 const TOTAL_BYTES = 3_482_176;

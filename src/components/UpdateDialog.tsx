@@ -1,4 +1,6 @@
-import { ArrowDownToLine, BadgeCheck, CircleAlert, Circle, Check, Download, LoaderCircle, PackageCheck, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowDownToLine, BadgeCheck, CircleAlert, Circle, Download, LoaderCircle, PackageCheck, ShieldCheck, Sparkles, X } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import type { Update } from '@tauri-apps/plugin-updater';
 
 export type UpdatePhase = 'available' | 'downloading' | 'installing' | 'done' | 'error';
@@ -42,6 +44,44 @@ export function stepStatus(
   if (phase === 'downloading') return index === 0 ? 'active' : 'pending';
   if (phase === 'installing') return index === 0 ? 'done' : index === 1 ? 'active' : 'pending';
   return 'pending';
+}
+
+/**
+ * Coche animée : un cercle qui se trace, puis le trait de la coche qui se
+ * dessine. S’utilise pour les étapes qui passent à « Fait » et pour l’état
+ * de mise à jour terminée — un petit « truc qui se coche » au lieu d’un
+ * icône plaquée.
+ */
+function CheckMark({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      className="check-mark check-mark-animated"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" pathLength={1} />
+      <path d="M7.6 12.6l3 3 6.2-6.8" pathLength={1} />
+    </svg>
+  );
+}
+
+/** Notes de version rendues en Markdown (GFM), pas en texte brut. */
+function ReleaseNotes({ source }: { source: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        a: ({ href, children, ...props }) => (
+          <a href={href} target="_blank" rel="noreferrer noopener" {...props}>{children}</a>
+        ),
+      }}
+    >
+      {source}
+    </ReactMarkdown>
+  );
 }
 
 export function UpdateDialog({
@@ -130,10 +170,11 @@ export function UpdateDialog({
                     key={step.id}
                     className={`update-step update-step-${status}`}
                     aria-current={status === 'active' ? 'step' : undefined}
+                    style={{ animationDelay: `${index * 70}ms` }}
                   >
                     <span className="update-step-marker" aria-hidden="true">
                       {status === 'done'
-                        ? <Check size={13} />
+                        ? <CheckMark size={13} />
                         : status === 'active'
                           ? <LoaderCircle size={13} className="spin" />
                           : <Circle size={13} />}
@@ -172,7 +213,7 @@ export function UpdateDialog({
           {phase === 'available' && <div className="update-release-notes" aria-label={french ? 'Notes de version' : 'Release notes'}>
             <div className="update-release-notes-title">{french ? 'À découvrir dans cette version' : 'What’s new'}</div>
             <div className="update-release-notes-content">
-              {notes || (french ? 'Une nouvelle version stable de Noto est disponible.' : 'A new stable version of Noto is available.')}
+              <ReleaseNotes source={notes || (french ? 'Une nouvelle version stable de Noto est disponible.' : 'A new stable version of Noto is available.')} />
             </div>
           </div>}
 
@@ -208,7 +249,7 @@ export function UpdateDialog({
           )}
 
           {phase === 'done' && <div className="update-done-state" role="status" aria-live="polite">
-            <BadgeCheck size={18} />
+            <CheckMark size={20} />
             <div>
               <strong>{french ? 'Mise à jour terminée' : 'Update complete'}</strong>
               <small>{french
