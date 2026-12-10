@@ -599,6 +599,30 @@ button.zoom-label { border: 0; background: transparent; cursor: pointer; }
 .update-busy-caption { display: flex; align-items: center; gap: 8px; margin-right: auto; color: var(--muted); font-size: 9px; }
 .update-busy-caption svg { color: var(--accent-strong); }
 .update-dialog .icon-action:disabled { opacity: .35; }
+
+/* Étendoir d’étapes de la mise à jour : étape faite / en cours / en attente. */
+.update-steps { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 4px; padding: 0; list-style: none; }
+.update-step { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; }
+.update-step-marker { display: grid; place-items: center; width: 22px; height: 22px; flex: 0 0 22px; border-radius: 7px; }
+.update-step-label { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.update-step-title { color: var(--muted); font-size: 9px; font-weight: 700; }
+.update-step-state { color: var(--muted); font-size: 8px; font-weight: 600; white-space: nowrap; }
+.update-step-icon { color: var(--success); flex: 0 0 auto; }
+.update-step-done { background: var(--success-soft); border-color: color-mix(in srgb, var(--success) 22%, var(--line)); }
+.update-step-done .update-step-marker { color: var(--success); }
+.update-step-done .update-step-title { color: var(--text-strong); }
+.update-step-done .update-step-state { color: var(--success); }
+.update-step-active { background: var(--accent-soft); border-color: var(--accent-line); }
+.update-step-active .update-step-marker { color: var(--accent-strong); }
+.update-step-active .update-step-title { color: var(--accent-strong); }
+.update-step-active .update-step-state { color: var(--accent-strong); }
+.update-step-pending { opacity: .62; }
+.update-step-pending .update-step-marker { color: var(--muted); }
+.update-done-state { display: flex; align-items: flex-start; gap: 10px; padding: 12px 13px; border: 1px solid color-mix(in srgb, var(--success) 28%, var(--line)); border-radius: 9px; background: var(--success-soft); }
+.update-done-state > svg { flex: 0 0 auto; margin-top: 1px; color: var(--success); }
+.update-done-state > div { display: flex; flex-direction: column; gap: 4px; }
+.update-done-state strong { color: var(--text-strong); font-size: 9px; }
+.update-done-state small { color: var(--muted); font-size: 8px; line-height: 1.55; }
 .indexed-search-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .indexed-search-folder { display: flex; align-items: center; gap: 7px; flex: 1 1 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 9px; }
 .indexed-search-folder svg { flex: 0 0 auto; color: var(--accent-strong); }

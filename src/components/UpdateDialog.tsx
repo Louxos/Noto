@@ -1,7 +1,7 @@
-import { ArrowDownToLine, BadgeCheck, CircleAlert, LoaderCircle, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowDownToLine, BadgeCheck, CircleAlert, Circle, Check, Download, LoaderCircle, PackageCheck, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { Update } from '@tauri-apps/plugin-updater';
 
-export type UpdatePhase = 'available' | 'downloading' | 'installing' | 'error';
+export type UpdatePhase = 'available' | 'downloading' | 'installing' | 'done' | 'error';
 
 export function formatUpdateBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -16,6 +16,34 @@ export function formatUpdateBytes(bytes: number): string {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${unit}`;
 }
 
+type StepStatus = 'done' | 'active' | 'pending';
+
+/** Étapes du flux de mise à jour, toujours affichées dans l’ordre. */
+const UPDATE_STEPS = [
+  { id: 'download', title: { fr: 'Téléchargement', en: 'Download' }, icon: Download },
+  { id: 'verify', title: { fr: 'Vérification de la signature', en: 'Signature verification' }, icon: ShieldCheck },
+  { id: 'install', title: { fr: 'Installation', en: 'Installation' }, icon: PackageCheck },
+  { id: 'finished', title: { fr: 'Terminé', en: 'Completed' }, icon: BadgeCheck },
+] as const;
+
+/**
+ * État de chaque étape selon la phase du flux. Les étapes déjà réalisées
+ * s’affichent cochées, l’étape courante s’affiche active, le reste en attente —
+ * le popup indique toujours à quelle étape on en est, sans inventer un
+ * état terminé qui n’a pas été atteint.
+ */
+export function stepStatus(
+  phase: UpdatePhase,
+  downloadCompleted: boolean,
+  index: number,
+): StepStatus {
+  if (phase === 'done') return 'done';
+  if (phase === 'error') return index === 0 && downloadCompleted ? 'done' : 'pending';
+  if (phase === 'downloading') return index === 0 ? 'active' : 'pending';
+  if (phase === 'installing') return index === 0 ? 'done' : index === 1 ? 'active' : 'pending';
+  return 'pending';
+}
+
 export function UpdateDialog({
   update,
   language,
@@ -23,6 +51,7 @@ export function UpdateDialog({
   downloadedBytes,
   contentLength,
   error,
+  downloadCompleted,
   onInstall,
   onDismiss,
 }: {
@@ -32,6 +61,7 @@ export function UpdateDialog({
   downloadedBytes: number;
   contentLength: number | null;
   error: string;
+  downloadCompleted: boolean;
   onInstall: () => void;
   onDismiss: () => void;
 }) {
@@ -44,6 +74,7 @@ export function UpdateDialog({
     available: french ? 'Une version plus récente est prête' : 'A newer version is ready',
     downloading: french ? 'Téléchargement en cours' : 'Downloading the update',
     installing: french ? 'Vérification et installation' : 'Verifying and installing',
+    done: french ? 'Mise à jour installée' : 'Update installed',
     error: french ? 'La mise à jour a échoué' : 'The update could not be installed',
   };
   const notes = update.body?.trim();
@@ -88,6 +119,38 @@ export function UpdateDialog({
             <span className="update-version-badge"><BadgeCheck size={13} />{french ? 'Stable' : 'Stable'}</span>
           </div>
 
+          {/* Trace d'étapes : on voit toujours ce qui est déjà fait et l'étape courante. */}
+          {phase !== 'available' && (
+            <ol className="update-steps" aria-label={french ? 'Étapes de la mise à jour' : 'Update steps'}>
+              {UPDATE_STEPS.map((step, index) => {
+                const status = stepStatus(phase, downloadCompleted, index);
+                const StepIcon = step.icon;
+                return (
+                  <li
+                    key={step.id}
+                    className={`update-step update-step-${status}`}
+                    aria-current={status === 'active' ? 'step' : undefined}
+                  >
+                    <span className="update-step-marker" aria-hidden="true">
+                      {status === 'done'
+                        ? <Check size={13} />
+                        : status === 'active'
+                          ? <LoaderCircle size={13} className="spin" />
+                          : <Circle size={13} />}
+                    </span>
+                    <span className="update-step-label">
+                      <span className="update-step-title">{step.title[language]}</span>
+                      {status === 'done' && <span className="update-step-state">{french ? 'Fait' : 'Done'}</span>}
+                      {status === 'active' && <span className="update-step-state">{french ? 'En cours' : 'In progress'}</span>}
+                      {status === 'pending' && <span className="update-step-state">{french ? 'En attente' : 'Pending'}</span>}
+                    </span>
+                    {status === 'done' && <StepIcon size={13} className="update-step-icon" />}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
           <p className="update-dialog-description" id="update-dialog-description">
             {phase === 'available' && (french
               ? 'Noto a trouvé une version officielle. Lancez l’installation quand vous êtes prêt ; elle ne démarre pas sans votre accord.'
@@ -96,8 +159,11 @@ export function UpdateDialog({
               ? 'Téléchargement de l’installateur officiel. Vous pouvez suivre les données réellement reçues ci-dessous.'
               : 'Downloading the official installer. The bytes actually received are shown below.')}
             {phase === 'installing' && (french
-              ? 'Le téléchargement est terminé. Noto vérifie sa signature avant de lancer l’installation.'
-              : 'The download is complete. Noto is verifying its signature before starting the installer.')}
+              ? 'Le téléchargement est terminé. Noto vérifie la signature cryptographique puis lance l’installation.'
+              : 'The download is complete. Noto is verifying the cryptographic signature, then starts the installer.')}
+            {phase === 'done' && (french
+              ? 'La nouvelle version est installée. Noto redémarre avec cette version.'
+              : 'The new version is installed. Noto restarts with this version.')}
             {phase === 'error' && (french
               ? 'Noto n’a pas installé cette version. Votre installation actuelle reste en place.'
               : 'Noto did not install this version. Your current installation remains in place.')}
@@ -141,6 +207,16 @@ export function UpdateDialog({
             </div>
           </div>}
 
+          {phase === 'done' && <div className="update-done-state" role="status" aria-live="polite">
+            <BadgeCheck size={18} />
+            <div>
+              <strong>{french ? 'Mise à jour terminée' : 'Update complete'}</strong>
+              <small>{french
+                ? `Noto redémarre avec la version v${update.version}.`
+                : `Noto is restarting with version v${update.version}.`}</small>
+            </div>
+          </div>}
+
           {phase === 'error' && <div className="update-error-state" role="alert">
             <CircleAlert size={17} />
             <div>
@@ -166,6 +242,7 @@ export function UpdateDialog({
           </>}
           {phase === 'downloading' && <div className="update-busy-caption"><LoaderCircle size={14} className="spin" />{french ? 'Téléchargement vérifié en cours…' : 'Secure download in progress…'}</div>}
           {phase === 'installing' && <div className="update-busy-caption"><LoaderCircle size={14} className="spin" />{french ? 'Ne fermez pas la fenêtre de l’installeur.' : 'Keep the installer window open.'}</div>}
+          {phase === 'done' && <button className="primary-button update-install-button" type="button" onClick={onDismiss}>{french ? 'Fermer' : 'Close'}</button>}
           {phase === 'error' && <>
             <button className="secondary-button" type="button" onClick={onDismiss}>{french ? 'Fermer' : 'Close'}</button>
             <button className="primary-button update-install-button" type="button" onClick={onInstall}>

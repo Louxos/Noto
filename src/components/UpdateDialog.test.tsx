@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Update } from '@tauri-apps/plugin-updater';
-import { UpdateDialog, formatUpdateBytes } from './UpdateDialog';
+import { UpdateDialog, formatUpdateBytes, stepStatus } from './UpdateDialog';
 
 const update = {
   currentVersion: '1.1.0',
@@ -19,6 +19,7 @@ const defaults = {
   downloadedBytes: 0,
   contentLength: null,
   error: '',
+  downloadCompleted: false,
   onInstall: vi.fn(),
   onDismiss: vi.fn(),
 };
@@ -51,11 +52,32 @@ describe('UpdateDialog', () => {
     expect(screen.getByText('2.0 KB reçus · taille totale inconnue')).toBeTruthy();
   });
 
-  it('montre une étape de vérification/installation sans inventer de pourcentage', () => {
-    render(<UpdateDialog {...defaults} phase="installing" downloadedBytes={4_096} contentLength={4_096} />);
+  it('montre un trace d’étapes : téléchargement en cours, les autres en attente', () => {
+    render(<UpdateDialog {...defaults} phase="downloading" downloadedBytes={2_048} contentLength={4_096} />);
+    const steps = screen.getByRole('list', { name: 'Étapes de la mise à jour' });
+    expect(steps.textContent).toContain('Téléchargement');
+    expect(steps.textContent).toContain('En cours');
+    expect(steps.textContent).toContain('En attente');
+    expect(steps.textContent).not.toContain('Fait');
+  });
+
+  it('coche le téléchargement et active la vérification pendant l’installation', () => {
+    render(<UpdateDialog {...defaults} phase="installing" downloadedBytes={4_096} contentLength={4_096} downloadCompleted={true} />);
     expect(screen.getByText('Vérification cryptographique en cours')).toBeTruthy();
-    expect(screen.getByText(/l’installeur NSIS officiel affiche sa progression réelle/i)).toBeTruthy();
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    const steps = screen.getByRole('list', { name: 'Étapes de la mise à jour' });
+    expect(steps.textContent).toContain('Fait');
+    expect(steps.textContent).toContain('En cours');
+    expect(steps.textContent).toContain('En attente');
+  });
+
+  it('confirme la fin avec l’état fait et la nouvelle version', () => {
+    render(<UpdateDialog {...defaults} phase="done" downloadCompleted={true} />);
+    expect(screen.getByRole('dialog', { name: 'Mise à jour installée' })).toBeTruthy();
+    expect(screen.getByText(/Mise à jour terminée/)).toBeTruthy();
+    expect(screen.getByText(/redémarre avec la version v1.2.0/)).toBeTruthy();
+    const steps = screen.getByRole('list', { name: 'Étapes de la mise à jour' });
+    expect(steps.textContent).not.toContain('En cours');
+    expect(steps.textContent).not.toContain('En attente');
   });
 
   it('préserve l’installation actuelle et permet une nouvelle tentative après un échec', () => {
@@ -67,6 +89,18 @@ describe('UpdateDialog', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Fermer' })[1]);
     expect(onInstall).toHaveBeenCalledOnce();
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('calcule l’état des étapes sans inventer un état terminé non atteint', () => {
+    expect(stepStatus('available', false, 0)).toBe('pending');
+    expect(stepStatus('downloading', false, 0)).toBe('active');
+    expect(stepStatus('downloading', false, 1)).toBe('pending');
+    expect(stepStatus('installing', true, 0)).toBe('done');
+    expect(stepStatus('installing', true, 1)).toBe('active');
+    expect(stepStatus('installing', true, 3)).toBe('pending');
+    expect(stepStatus('done', true, 3)).toBe('done');
+    expect(stepStatus('error', false, 0)).toBe('pending');
+    expect(stepStatus('error', true, 0)).toBe('done');
   });
 
   it('formate les octets reçus de façon stable', () => {

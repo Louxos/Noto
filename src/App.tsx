@@ -215,6 +215,7 @@ export default function App() {
   const [downloadedUpdateBytes, setDownloadedUpdateBytes] = useState(0);
   const [updateContentLength, setUpdateContentLength] = useState<number | null>(null);
   const [updateErrorMessage, setUpdateErrorMessage] = useState('');
+  const [updateDownloadCompleted, setUpdateDownloadCompleted] = useState(false);
   const [folderSearchOpen, setFolderSearchOpen] = useState(false);
   const [textDiffOpen, setTextDiffOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowFirstRun());
@@ -446,6 +447,7 @@ export default function App() {
     setUpdatePhase('available');
     setDownloadedUpdateBytes(0);
     setUpdateContentLength(null);
+    setUpdateDownloadCompleted(false);
     setUpdateDialogOpen(true);
     return true;
   }, [notify, preferences.language]);
@@ -469,6 +471,7 @@ export default function App() {
     setUpdateErrorMessage('');
     setDownloadedUpdateBytes(0);
     setUpdateContentLength(null);
+    setUpdateDownloadCompleted(false);
 
     let receivedBytes = 0;
     try {
@@ -483,10 +486,11 @@ export default function App() {
           receivedBytes += event.data.chunkLength;
           setDownloadedUpdateBytes(receivedBytes);
         } else if (event.event === 'Finished') {
+          setUpdateDownloadCompleted(true);
           setUpdatePhase('installing');
         }
       });
-      setUpdatePhase('installing');
+      setUpdatePhase('done');
       updateResourceRef.current = null;
       try { await update.close(); } catch { /* The signed package has already been handed to the installer. */ }
       // NSIS restarts the Windows app after installing in passive mode. Other
@@ -2473,6 +2477,7 @@ export default function App() {
         downloadedBytes={downloadedUpdateBytes}
         contentLength={updateContentLength}
         error={updateErrorMessage}
+        downloadCompleted={updateDownloadCompleted}
         onInstall={() => void installAvailableUpdate()}
         onDismiss={dismissAvailableUpdate}
       />}
