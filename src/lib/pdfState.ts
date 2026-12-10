@@ -1,6 +1,13 @@
+import type { PdfFitMode, PdfScrollMode, PdfSpreadMode } from './preferences';
+
 export interface PdfLocalState {
   lastPage: number;
   bookmarks: number[];
+  rotation?: 0 | 90 | 180 | 270;
+  fitMode?: PdfFitMode;
+  zoom?: number;
+  scrollMode?: PdfScrollMode;
+  spreadMode?: PdfSpreadMode;
 }
 
 const DEFAULT_STATE: PdfLocalState = { lastPage: 1, bookmarks: [] };
@@ -20,7 +27,15 @@ export function pdfStateKey(identifier: string): string {
 
 export function normalizePdfLocalState(value: unknown, pageCount = Number.MAX_SAFE_INTEGER): PdfLocalState {
   if (!value || typeof value !== 'object') return { ...DEFAULT_STATE, bookmarks: [] };
-  const record = value as { lastPage?: unknown; bookmarks?: unknown };
+  const record = value as {
+    lastPage?: unknown;
+    bookmarks?: unknown;
+    rotation?: unknown;
+    fitMode?: unknown;
+    zoom?: unknown;
+    scrollMode?: unknown;
+    spreadMode?: unknown;
+  };
   const lastPage = typeof record.lastPage === 'number' && Number.isFinite(record.lastPage)
     ? clampPage(record.lastPage, pageCount)
     : 1;
@@ -29,7 +44,23 @@ export function normalizePdfLocalState(value: unknown, pageCount = Number.MAX_SA
       .sort((left, right) => left - right)
       .slice(0, MAX_BOOKMARKS)
     : [];
-  return { lastPage, bookmarks };
+  const normalized: PdfLocalState = { lastPage, bookmarks };
+  if (record.rotation === 90 || record.rotation === 180 || record.rotation === 270) {
+    normalized.rotation = record.rotation;
+  }
+  if (record.fitMode === 'width' || record.fitMode === 'page' || record.fitMode === 'actual') {
+    normalized.fitMode = record.fitMode;
+  }
+  if (typeof record.zoom === 'number' && Number.isFinite(record.zoom) && record.zoom >= 0.25 && record.zoom <= 4) {
+    normalized.zoom = Math.round(record.zoom * 100) / 100;
+  }
+  if (record.scrollMode === 'single' || record.scrollMode === 'continuous') {
+    normalized.scrollMode = record.scrollMode;
+  }
+  if (record.spreadMode === 'single' || record.spreadMode === 'double') {
+    normalized.spreadMode = record.spreadMode;
+  }
+  return normalized;
 }
 
 export function readPdfLocalState(identifier: string, storage?: Pick<Storage, 'getItem'>): PdfLocalState {

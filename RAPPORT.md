@@ -4,6 +4,15 @@ Date : 20 octobre 2026 · Branche : `arena/30f013fe-noto` · Dépôt : `Louxos/N
 
 Ce rapport décrit **ce qui fonctionne réellement**, ce qui est partiel et ce qui reste à faire. Aucune fonctionnalité n’est annoncée comme terminée sans interface, traitement réel, gestion d’erreur, résultat exploitable et test.
 
+## Mise à jour — Grande évolution (Lecteur PDF, Détection de contenus cachés, Explorateur, Éditeurs & Paramètres)
+
+L’audit complet de cette évolution est consigné dans [`docs/EVOLUTION_AUDIT.md`](docs/EVOLUTION_AUDIT.md). Ajouts réalisés et vérifiés :
+
+- **Lecteur PDF complet** (`src/components/PdfViewer.tsx`, `src/lib/pdfState.ts`) : défilement continu virtualisé + vue double page côte à côte, zoom progressif (`Ctrl+molette`, paliers, largeur/page), couche de texte sélectionnable, recherche incrémentale avec surlignage géométrique sur les pages, volet latéral (miniatures, sommaire, repères, annotations), modes clair/sépia/sombre, déverrouillage par mot de passe, propriétés du document et export d’une copie pivotée.
+- **Détecteur universel de contenus cachés et d’instructions suspectes** (`src/lib/docSecurity/`, `src/lib/operations/securityOperations.ts`, `src/components/SecurityReportDialog.tsx`, `src/components/NotificationTray.tsx`) : analyse statique locale en lecture seule sur PDF (opérateurs graphiques `pdfjs-dist` : texte transparent/invisible, blanc sur blanc, microscopique, hors page, calques optionnels, annotations, champs, métadonnées), conteneurs bureautiques DOCX/PPTX/ODT/ODP/EPUB/XLSX/RTF, HTML/SVG, Markdown, CSV/texte/code et métadonnées d’images, avec détection des caractères Unicode invisibles et contrôles bidirectionnels ainsi que repérage heuristique bilingue FR/EN d’instructions destinées à une IA. L’analyse tourne automatiquement en tâche de fond annulable à l’ouverture et produit des rapports exportables en `.md`, `.txt`, `.html` et `.pdf`.
+- **Explorateur de fichiers local intégré** (`src/components/FileExplorerScreen.tsx`, `src/lib/fileExplorer.ts`, commandes Rust confinées à `ExplorerRoots` dans `src-tauri/src/main.rs`) : navigation par dossiers choisis par l’utilisateur, fil d’Ariane, favoris/épingles, vues liste/grille, aperçu latéral, opérations confirmées et envoi groupé vers l’Atelier ou l’inspection de sécurité.
+- **Éditeur, Markdown, TIFF multi-pages, convertisseur rapide, comparateur étendu et Paramètres en 12 sections** : `src/components/MarkdownToolbar.tsx`, `src/components/MarkdownViewer.tsx`, `src/components/TextEditor.tsx`, `src/components/CodeViewer.tsx`, `src/components/ImageViewer.tsx`, `src/components/QuickConverterDialog.tsx`, `src/components/TextDiffDialog.tsx`, `src/components/SettingsModal.tsx` et `src/lib/versionHistory.ts`.
+
 ## État au 20 octobre 2026
 
 - **Dernière release stable : `v1.2.2`, Latest**, publiée le 20 octobre 2026 : `Noto_1.2.2_x64-setup.exe` (4 177 681 octets), sa signature Tauri `.sig` (432 octets), `latest.json` (1 678 octets) et `SHA256SUMS.txt` (267 octets). La release corrige le débordement du bouton **Vérifier les mises à jour** et accompagne la refonte premium du site public.

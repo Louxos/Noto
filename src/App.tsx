@@ -5,27 +5,35 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { check as checkForTauriUpdate, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import {
-  ArrowDown, ArrowUp, BookOpen, BookOpenText, Check, ChevronDown, CircleHelp, Clock3, Code2, Command,
-  Copy, ClipboardPaste, Download, File, FileCode2, FileDiff, FileImage, FileText, FileType2, FileUp, FolderInput, FolderPlus, FolderSearch, Globe2, Presentation, Upload,
+  BookOpen, BookOpenText, Check, ChevronDown, CircleHelp, Clock3, Code2, Command,
+  Copy, ClipboardPaste, Download, File, FileCode2, FileDiff, FileImage, FileText, FileType2, FileUp, FolderInput, FolderOpen, FolderPlus, FolderSearch, Globe2, Presentation,
   Expand, Image as ImageIcon, Keyboard, LayoutGrid, LoaderCircle, Maximize2, Minimize2, Moon, MoreHorizontal,
-  PanelLeft, Pencil, Plus, RotateCcw, Scissors, Search, Settings2, ShieldCheck, Sun, Table2,
+  PanelLeft, Pencil, Plus, RefreshCw, Scissors, Search, Settings2, ShieldAlert, ShieldCheck, Sun, Table2,
   TextCursorInput, X, Save, Replace, Sparkles, Trash2, Pin, Wrench, Printer, FileSearch, Link2, CircleAlert,
-  Heart,
 } from 'lucide-react';
 import { CodeViewer } from './components/CodeViewer';
 import { CsvViewer } from './components/CsvViewer';
 import { HtmlViewer } from './components/HtmlViewer';
+import { NotificationTray } from './components/NotificationTray';
+import { SettingsSidebarNav, SettingsWorkspace, type SettingsSectionId } from './components/SettingsModal';
 import { TextEditor } from './components/TextEditor';
 import { ProgressiveTextViewer } from './components/ProgressiveTextViewer';
 import { SmartGroupScreen } from './components/SmartGroupScreen';
 import { AppMenuBar, CommandPalette, ContextMenu, GoToLineDialog, GroupAssignmentDialog, GroupDialog, GroupScreen, RenameFileDialog, SaveAsDialog, ShortcutsDialog, type CommandOption, type MenuDefinition, type MenuEntry } from './components/WorkspaceTools';
 import { localizeCommands, localizeMenus } from './i18n/workspace';
 import { FolderSearchDialog } from './components/FolderSearchDialog';
-import { LocalSearchPanel } from './components/LocalSearchPanel';
 import { TextDiffDialog } from './components/TextDiffDialog';
 import { WelcomeDialog } from './components/WelcomeDialog';
 import { UpdateDialog, type UpdatePhase } from './components/UpdateDialog';
 import { FileInfoDialog, PrintDialog } from './components/FileTools';
+import {
+  analyzeDocumentSecurity,
+  hasNotableSecurityFindings,
+  openDocumentToSecurityInput,
+  recordSecurityHistory,
+  type SecurityAnalysisReport,
+  type SecurityLocation,
+} from './lib/docSecurity';
 import { formatBytes, loadBrowserFile, openDesktopFiles, pickBrowserFiles, readDesktopPath, saveDocument, type SaveAsOptions } from './lib/files';
 import { moveDesktopFile, pathFileName, renameDesktopFile } from './lib/fileOperations';
 import { getExtension, getFileKind, getFormatLabel, mimeTypeFor } from './lib/fileTypes';
@@ -35,12 +43,13 @@ import { clearLocalDrafts, draftId, loadLocalDrafts, removeLocalDraft, saveLocal
 import { formatJsonForDisplay, validateJson } from './lib/textFormat';
 import { createSearchRegExp, searchText, type SearchOptions, type TextSearchMatch } from './lib/search';
 import { reorderTabs, tabsWithoutOthers, togglePinnedTab } from './lib/tabs';
+import { collapseNotificationsForDocument, upsertTaskNotification } from './lib/taskNotifications';
 import { createGroup, addGroupFile, deleteGroup, duplicateGroup, loadGroups, removeGroupFile, removeGroupFiles, renameGroup, saveGroups, toggleGroupFile, type FileGroup, type GroupColor } from './lib/groups';
 import { loadPinnedSearchFolders, savePinnedSearchFolders, togglePinnedSearchFolder } from './lib/searchFolders';
-import { defaultPreferences, loadPreferences, loadRecentFiles, savePreferences, saveRecentFiles, upsertRecent, TOOLBAR_ACTIONS, type Preferences, type RecentFile, type ToolbarAction } from './lib/preferences';
+import { defaultPreferences, loadPreferences, loadRecentFiles, resolveEffectiveTheme, savePreferences, saveRecentFiles, upsertRecent, type EffectiveTheme, type Preferences, type RecentFile, type ToolbarAction } from './lib/preferences';
 import type { BrowserFileHandle, OpenDocument } from './types';
 import { APP_VERSION } from './lib/version';
-import { checkForUpdate, getUpdateErrorDetail, type UpdateInfo } from './lib/updater';
+import { buildDocumentVersionKey, listVersionSnapshots, recordVersionSnapshot, type DocumentVersionSnapshot } from './lib/versionHistory';
 import { setLanguage, tLang } from './lib/i18n';
 import { detectFullscreenKind, enterFullscreen, exitFullscreen, fullscreenSupport, onDocumentFullscreenChange, type FullscreenKind } from './lib/fullscreen';
 import { immersiveOpenNotice, opensInImmersive, type OpenGesture } from './lib/launchMode';
@@ -58,6 +67,9 @@ const PdfViewer = lazy(() => import('./components/PdfViewer').then((module) => (
 const PresentationViewer = lazy(() => import('./components/PresentationViewer').then((module) => ({ default: module.PresentationViewer })));
 const OfficeDocumentViewer = lazy(() => import('./components/OfficeDocumentViewer').then((module) => ({ default: module.OfficeDocumentViewer })));
 const StudioScreen = lazy(() => import('./studio/StudioScreen'));
+const FileExplorerScreen = lazy(() => import('./components/FileExplorerScreen').then((module) => ({ default: module.FileExplorerScreen })));
+const SecurityReportDialog = lazy(() => import('./components/SecurityReportDialog').then((module) => ({ default: module.SecurityReportDialog })));
+const QuickConverterDialog = lazy(() => import('./components/QuickConverterDialog').then((module) => ({ default: module.QuickConverterDialog })));
 
 const formatIcons: Record<string, typeof FileText> = {
   markdown: BookOpenText,
@@ -124,9 +136,16 @@ function OpenDialogButton({ onClick, compact = false, language = 'fr' }: { onCli
 export default function App() {
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [page, setPage] = useState<'home' | 'file' | 'recents' | 'group' | 'smart-group' | 'studio'>('home');
-  const [studioRequest, setStudioRequest] = useState<StudioRequest | null>(null);
   const [preferences, setPreferences] = useState<Preferences>(() => loadPreferences());
+  const [page, setPage] = useState<'home' | 'file' | 'recents' | 'group' | 'smart-group' | 'studio' | 'explorer' | 'settings'>(() => {
+    const initial = loadPreferences().defaultStartPage;
+    if (initial === 'explorer') return 'explorer';
+    if (initial === 'studio') return 'studio';
+    return 'home';
+  });
+  const previousPageRef = useRef<'home' | 'file' | 'recents' | 'group' | 'smart-group' | 'studio' | 'explorer'>('home');
+  const [studioRequest, setStudioRequest] = useState<StudioRequest | null>(null);
+  const [effectiveTheme, setEffectiveTheme] = useState<EffectiveTheme>(() => resolveEffectiveTheme(preferences.theme));
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecentFiles(preferences.recentLimit));
   const [groups, setGroups] = useState<FileGroup[]>(() => loadGroups());
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
@@ -164,7 +183,32 @@ export default function App() {
   const [pendingGoToLine, setPendingGoToLine] = useState<{ documentId: string; line: number } | null>(null);
   const [pendingSearchResult, setPendingSearchResult] = useState<(TextSearchMatch & { documentId: string; documentName: string }) | null>(null);
   const [pdfFindRequest, setPdfFindRequest] = useState<{ id: number; backwards: boolean } | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pdfTargetPageRequest, setPdfTargetPageRequest] = useState<{ id: number; page: number } | null>(null);
+  const [editorTargetLineRequest, setEditorTargetLineRequest] = useState<{ line: number; nonce: number } | null>(null);
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('all');
+  const openSettingsPage = useCallback((section: SettingsSectionId = 'all') => {
+    setSettingsSection(section);
+    setPage((current) => {
+      if (current !== 'settings') previousPageRef.current = current;
+      return 'settings';
+    });
+  }, []);
+  const closeSettingsPage = useCallback(() => {
+    setPage((current) => {
+      if (current !== 'settings') return current;
+      const fallback = previousPageRef.current;
+      if (fallback === 'file' && !activeId) return 'home';
+      return fallback;
+    });
+  }, [activeId]);
+  const [securityReports, setSecurityReports] = useState<Record<string, SecurityAnalysisReport>>({});
+  const [activeSecurityReport, setActiveSecurityReport] = useState<SecurityAnalysisReport | null>(null);
+  const [securityBusy, setSecurityBusy] = useState(false);
+  const [quickConverterOpen, setQuickConverterOpen] = useState(false);
+  const [versionRefreshTick, setVersionRefreshTick] = useState(0);
+  const securityReportsByIdRef = useRef<Map<string, SecurityAnalysisReport>>(new Map());
+  const ignoredSecurityDocsRef = useRef<Set<string>>(new Set());
+  const securityAbortsRef = useRef<Map<string, AbortController>>(new Map());
   const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('available');
@@ -202,8 +246,8 @@ export default function App() {
     setDocuments(next);
   }, []);
   const activeDoc = documents.find((document) => document.id === activeId) ?? null;
-  const comparableDocuments = documents.filter(isComparableDocument);
-  const activeModalId = updateDialogOpen ? 'updater' : commandPaletteOpen ? 'palette' : shortcutsOpen ? 'shortcuts' : textDiffOpen ? 'text-diff' : folderSearchOpen ? 'folder-search' : welcomeOpen ? 'welcome' : saveAsDialogOpen ? 'save-as' : goToLineOpen ? 'go-to-line' : renameTarget ? 'rename-file' : groupAssignmentTarget ? 'group-assignment' : groupDialog ? 'group' : settingsOpen ? 'settings' : fileInfoOpen ? 'file-info' : printOpen ? 'print' : null;
+  const comparableDocuments = documents.filter((doc) => !doc.truncated);
+  const activeModalId = updateDialogOpen ? 'updater' : activeSecurityReport ? 'security-report' : quickConverterOpen ? 'quick-converter' : commandPaletteOpen ? 'palette' : shortcutsOpen ? 'shortcuts' : textDiffOpen ? 'text-diff' : folderSearchOpen ? 'folder-search' : welcomeOpen ? 'welcome' : saveAsDialogOpen ? 'save-as' : goToLineOpen ? 'go-to-line' : renameTarget ? 'rename-file' : groupAssignmentTarget ? 'group-assignment' : groupDialog ? 'group' : fileInfoOpen ? 'file-info' : printOpen ? 'print' : null;
   const searchResults = useMemo(() => {
     const searchDocuments = searchAllTabs
       ? [...(activeDoc ? [activeDoc] : []), ...documents.filter((document) => document.id !== activeDoc?.id)]
@@ -246,16 +290,42 @@ export default function App() {
     openStudio({ paths: [path] });
   }, [openStudio]);
 
+  const openDocumentInStudio = useCallback((doc: OpenDocument) => {
+    if (doc.source === 'desktop' && doc.path && isTauri()) {
+      openStudio({ paths: [doc.path] });
+      return;
+    }
+    const bytes = doc.bytes ?? new TextEncoder().encode(doc.content);
+    const file = new window.File([bytes.slice().buffer], doc.name);
+    openStudio({ browserFiles: [file] });
+  }, [openStudio]);
+
+  const activeVersionSnapshots = useMemo<DocumentVersionSnapshot[]>(() => {
+    if (!preferences.versionHistoryEnabled || !activeDoc) return [];
+    void versionRefreshTick;
+    return listVersionSnapshots(buildDocumentVersionKey(activeDoc.name, activeDoc.path));
+  }, [activeDoc, preferences.versionHistoryEnabled, versionRefreshTick]);
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => window.dispatchEvent(new Event('noto:boot-ready')));
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {
+    const syncTheme = () => setEffectiveTheme(resolveEffectiveTheme(preferences.theme));
+    syncTheme();
+    if (preferences.theme !== 'system' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener?.('change', syncTheme);
+    return () => mq.removeEventListener?.('change', syncTheme);
+  }, [preferences.theme]);
+
+  useEffect(() => {
     savePreferences(preferences);
-    document.documentElement.dataset.theme = preferences.theme;
+    document.documentElement.dataset.theme = effectiveTheme;
     document.documentElement.dataset.accent = preferences.accent;
-  }, [preferences]);
+    document.documentElement.dataset.density = preferences.uiDensity;
+  }, [effectiveTheme, preferences]);
 
   useEffect(() => {
     setLanguage(preferences.language);
@@ -569,6 +639,147 @@ export default function App() {
     };
   }, [documents, notify, preferences.draftRecoveryEnabled, preferences.draftRetentionDays]);
 
+  const runDocumentSecurityScan = useCallback(async (
+    doc: OpenDocument,
+    options: { force?: boolean; level?: 'fast' | 'deep' } = {},
+  ) => {
+    const force = Boolean(options.force);
+    const ext = (doc.extension || doc.kind).toLowerCase();
+    if (!force) {
+      if (!preferences.securityAutoAnalyze) return;
+      if (ignoredSecurityDocsRef.current.has(doc.id)) return;
+      if (!preferences.securityEnabledFormats.includes(doc.kind) && !preferences.securityEnabledFormats.includes(ext)) return;
+    }
+
+    securityAbortsRef.current.get(doc.id)?.abort();
+    const controller = new AbortController();
+    securityAbortsRef.current.set(doc.id, controller);
+
+    const notifId = `sec-doc-${doc.id}`;
+    const level = options.level ?? preferences.securityDefaultLevel;
+    if (force) setSecurityBusy(true);
+
+    upsertTaskNotification({
+      id: notifId,
+      kind: 'security',
+      title: `Inspection de « ${doc.name} »`,
+      subtitle: 'Analyse locale en lecture seule…',
+      state: 'running',
+      documentId: doc.id,
+      collapsed: !force && !preferences.notificationsEnabled,
+      onCancel: () => controller.abort(),
+    });
+
+    try {
+      // Laisse le rendu initial du document prioritaire avant de démarrer l’inspection
+      if (!force) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 60));
+      }
+      if (controller.signal.aborted) throw new DOMException('Analyse annulée.', 'AbortError');
+
+      const report = await analyzeDocumentSecurity(openDocumentToSecurityInput(doc), {
+        level,
+        enabledCategories: preferences.securityEnabledCategories,
+        signal: controller.signal,
+        onProgress: (progress, stepLabel) => {
+          upsertTaskNotification({
+            id: notifId,
+            kind: 'security',
+            title: `Inspection de « ${doc.name} »`,
+            subtitle: stepLabel ?? 'Inspection en cours…',
+            state: 'running',
+            progress,
+            documentId: doc.id,
+            onCancel: () => controller.abort(),
+          });
+        },
+      });
+
+      securityReportsByIdRef.current.set(report.id, report);
+      setSecurityReports((prev) => ({ ...prev, [doc.id]: report }));
+      recordSecurityHistory(report);
+
+      const notable = hasNotableSecurityFindings(report);
+      if (report.coverage === 'unsupported') {
+        upsertTaskNotification({
+          id: notifId,
+          kind: 'security',
+          title: `Inspection non applicable (${doc.name})`,
+          subtitle: report.coverageSummary,
+          state: 'impossible',
+          documentId: doc.id,
+          reportId: report.id,
+          collapsed: !force,
+        });
+      } else if (notable) {
+        upsertTaskNotification({
+          id: notifId,
+          kind: 'security',
+          title: `Éléments cachés ou à vérifier — ${doc.name}`,
+          subtitle: `${report.findings.length} signalement(s) relevé(s) en lecture seule.`,
+          state: 'attention',
+          badgeCount: report.findings.length,
+          documentId: doc.id,
+          reportId: report.id,
+          collapsed: !force && !preferences.securityNotificationsEnabled,
+        });
+      } else {
+        upsertTaskNotification({
+          id: notifId,
+          kind: 'security',
+          title: `Inspection terminée — ${doc.name}`,
+          subtitle: report.findings.length > 0
+            ? `${report.findings.length} note(s) informative(s), aucun indice suspect.`
+            : 'Aucun contenu caché suspect détecté dans les zones inspectées.',
+          state: 'completed',
+          documentId: doc.id,
+          reportId: report.id,
+          collapsed: !force,
+        });
+      }
+
+      if (force) {
+        setActiveSecurityReport(report);
+      }
+    } catch (error) {
+      const aborted = (error as { name?: string })?.name === 'AbortError';
+      upsertTaskNotification({
+        id: notifId,
+        kind: 'security',
+        title: aborted ? `Inspection annulée — ${doc.name}` : `Inspection interrompue — ${doc.name}`,
+        subtitle: aborted ? 'Arrêtée à votre demande.' : (error instanceof Error ? error.message : 'Erreur d’analyse.'),
+        state: aborted ? 'cancelled' : 'error',
+        documentId: doc.id,
+        collapsed: true,
+      });
+    } finally {
+      if (securityAbortsRef.current.get(doc.id) === controller) {
+        securityAbortsRef.current.delete(doc.id);
+      }
+      if (force) setSecurityBusy(false);
+    }
+  }, [
+    preferences.notificationsEnabled,
+    preferences.securityAutoAnalyze,
+    preferences.securityDefaultLevel,
+    preferences.securityEnabledCategories,
+    preferences.securityEnabledFormats,
+    preferences.securityNotificationsEnabled,
+  ]);
+
+  const jumpToSecurityLocation = useCallback((report: SecurityAnalysisReport, location: SecurityLocation) => {
+    const targetDoc = documentsRef.current.find((d) => d.id === report.documentId) ?? activeDoc;
+    if (!targetDoc) return;
+    setActiveSecurityReport(null);
+    setActiveId(targetDoc.id);
+    setPage('file');
+    if (location.page && targetDoc.kind === 'pdf') {
+      setPdfTargetPageRequest({ id: Date.now(), page: location.page });
+    } else if (location.line) {
+      setEditorTargetLineRequest({ line: location.line, nonce: Date.now() });
+    }
+  }, [activeDoc]);
+
   const rememberDocument = useCallback((document: OpenDocument) => {
     const recent = recentFromDocument(document);
     setRecents((current) => upsertRecent(current, recent, preferences.recentLimit));
@@ -579,6 +790,7 @@ export default function App() {
     if (items.length === 0) return;
     const next = [...documentsRef.current];
     const openedIds: string[] = [];
+    const newlyOpenedDocs: OpenDocument[] = [];
     const drafts = preferences.draftRecoveryEnabled
       ? new Map(loadLocalDrafts(preferences.draftRetentionDays).map((draft) => [draft.id, draft]))
       : new Map();
@@ -602,6 +814,7 @@ export default function App() {
       }
       next.push(documentToOpen);
       openedIds.push(documentToOpen.id);
+      newlyOpenedDocs.push(documentToOpen);
       rememberDocument(documentToOpen);
     }
     commitDocuments(next);
@@ -618,7 +831,17 @@ export default function App() {
     setCurrentSearchMatch(null);
     setPendingSearchResult(null);
     setPendingGoToLine(null);
-  }, [activeGroupId, commitDocuments, page, preferences.draftRecoveryEnabled, preferences.draftRetentionDays, rememberDocument]);
+    for (const openedDoc of newlyOpenedDocs) {
+      void runDocumentSecurityScan(openedDoc, { force: false });
+    }
+  }, [activeGroupId, commitDocuments, page, preferences.draftRecoveryEnabled, preferences.draftRetentionDays, rememberDocument, runDocumentSecurityScan]);
+
+  const openExplorerPage = useCallback(() => {
+    setPage('explorer');
+    setActiveId(null);
+    setActiveGroupId(null);
+    setActiveSmartGroup(null);
+  }, []);
 
   const openTauriPath = useCallback(async (path: string, searchTarget?: { line: number | null; query: string }): Promise<boolean | null> => {
     setLoading(true);
@@ -933,6 +1156,9 @@ export default function App() {
       try { saveLocalDraft(closing, preferences.draftRetentionDays); }
       catch (error) { notify(error instanceof Error ? error.message : 'Impossible de conserver le brouillon local.', 'error'); }
     } else if (closing.content === closing.savedContent) removeLocalDraft(closing);
+    securityAbortsRef.current.get(id)?.abort();
+    securityAbortsRef.current.delete(id);
+    collapseNotificationsForDocument(id);
     const remaining = current.filter((document) => document.id !== id);
     commitDocuments(remaining);
     if (activeId === id) {
@@ -1008,6 +1234,16 @@ export default function App() {
       const saved = await saveDocument(activeDoc, activeDoc.content, saveAs, options);
       commitDocuments(documentsRef.current.map((document) => document.id === activeDoc.id ? saved : document));
       removeLocalDraft(activeDoc);
+      if (preferences.versionHistoryEnabled) {
+        recordVersionSnapshot({
+          docKey: buildDocumentVersionKey(saved.name, saved.path),
+          docName: saved.name,
+          content: saved.content,
+          label: saveAs ? 'Enregistré sous' : 'Enregistrement',
+          maxPerDocument: preferences.versionHistoryMaxEntries,
+        });
+        setVersionRefreshTick((v) => v + 1);
+      }
       notify(saveAs ? 'Copie enregistrée.' : browserDownloadFallback ? 'Une copie a été téléchargée.' : 'Modifications enregistrées.');
       if (saveAs) { setSaveAsError(''); setSaveAsDialogOpen(false); }
     } catch (error) {
@@ -1019,7 +1255,17 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [activeDoc, canEdit, commitDocuments, dirty, notify]);
+  }, [activeDoc, canEdit, commitDocuments, dirty, notify, preferences.versionHistoryEnabled, preferences.versionHistoryMaxEntries]);
+
+  // Sauvegarde automatique sur disque (strictement opt-in, désactivée par défaut)
+  useEffect(() => {
+    if (!preferences.autoSaveEnabled || !activeDoc || !canEdit || !dirty || activeDoc.truncated) return;
+    if (activeDoc.source !== 'desktop' && !activeDoc.handle) return;
+    const timer = window.setTimeout(() => {
+      void handleSave(false);
+    }, Math.max(5, preferences.autoSaveDelaySec) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [activeDoc, canEdit, dirty, handleSave, preferences.autoSaveDelaySec, preferences.autoSaveEnabled]);
 
   const findInDocument = useCallback((backwards = false) => {
     if (!query || !activeDoc) return;
@@ -1354,18 +1600,20 @@ export default function App() {
           return;
         }
         if (commandPaletteOpen) setCommandPaletteOpen(false);
+        else if (activeSecurityReport) setActiveSecurityReport(null);
+        else if (quickConverterOpen) setQuickConverterOpen(false);
         else if (textDiffOpen) setTextDiffOpen(false);
         else if (folderSearchOpen) setFolderSearchOpen(false);
         else if (welcomeOpen) closeWelcome();
         else if (groupDialog) setGroupDialog(null);
         else if (shortcutsOpen) setShortcutsOpen(false);
-        else if (settingsOpen) setSettingsOpen(false);
         else if (saveAsDialogOpen) setSaveAsDialogOpen(false);
         else if (goToLineOpen) setGoToLineOpen(false);
         else if (fileInfoOpen) setFileInfoOpen(false);
         else if (printOpen) setPrintOpen(false);
         else if (groupPickerOpen) setGroupPickerOpen(false);
         else if (searchOpen) setSearchOpen(false);
+        else if (page === 'settings') closeSettingsPage();
         else if (immersive) setImmersive(false);
         return;
       }
@@ -1428,6 +1676,23 @@ export default function App() {
       } else if (key === 'g' && canEdit) {
         event.preventDefault();
         openGoToLine();
+      } else if (key === 'e' && event.shiftKey) {
+        event.preventDefault();
+        setPage('explorer');
+        setActiveId(null);
+        setActiveGroupId(null);
+        setActiveSmartGroup(null);
+      } else if (key === 'y' && event.shiftKey && activeDoc) {
+        event.preventDefault();
+        const cached = securityReports[activeDoc.id];
+        if (cached) setActiveSecurityReport(cached);
+        else void runDocumentSecurityScan(activeDoc, { force: true });
+      } else if (key === 'c' && event.shiftKey && activeDoc) {
+        event.preventDefault();
+        setQuickConverterOpen(true);
+      } else if (key === 'd' && event.shiftKey && comparableDocuments.length > 0) {
+        event.preventDefault();
+        setTextDiffOpen(true);
       } else if (key === 'e' && canEdit) {
         event.preventDefault();
         toggleEditMode();
@@ -1450,7 +1715,7 @@ export default function App() {
         setReplaceOpen(true);
       } else if ((key === ',' || event.code === 'Comma')) {
         event.preventDefault();
-        setSettingsOpen(true);
+        openSettingsPage('all');
       } else if (key === 'w' && activeId) {
         event.preventDefault();
         closeDocument(activeId);
@@ -1458,7 +1723,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDoc, activeId, canEdit, closeDocument, closeWelcome, commandPaletteOpen, currentGroup, documents, fileInfoOpen, findInDocument, folderSearchOpen, fullscreen.supported, goToLineOpen, printOpen, groupDialog, groupPickerOpen, handleOpen, handleSave, immersive, openFileInfoDialog, openGoToLine, openPrintDialog, page, query, saveAsDialogOpen, searchOpen, settingsOpen, shortcutsOpen, textDiffOpen, toggleEditMode, toggleImmersive, toggleWindowFullscreen, updateDialogOpen, dismissAvailableUpdate, welcomeOpen]);
+  }, [activeDoc, activeId, activeSecurityReport, canEdit, closeDocument, closeSettingsPage, closeWelcome, commandPaletteOpen, comparableDocuments.length, currentGroup, documents, fileInfoOpen, findInDocument, folderSearchOpen, fullscreen.supported, goToLineOpen, printOpen, groupDialog, groupPickerOpen, handleOpen, handleSave, immersive, openFileInfoDialog, openGoToLine, openPrintDialog, openSettingsPage, page, query, quickConverterOpen, runDocumentSecurityScan, saveAsDialogOpen, searchOpen, securityReports, shortcutsOpen, textDiffOpen, toggleEditMode, toggleImmersive, toggleWindowFullscreen, updateDialogOpen, dismissAvailableUpdate, welcomeOpen]);
 
   useEffect(() => {
     if (!activeModalId) {
@@ -1582,8 +1847,16 @@ export default function App() {
   const menuDefinitions: MenuDefinition[] = [
     { id: 'file', label: 'Fichier', items: [
       { id: 'open', label: 'Ouvrir un fichier…', shortcut: 'Ctrl+O', icon: <FileUp size={15} />, onSelect: () => void handleOpen() },
+      { id: 'explorer', label: 'Explorateur de dossiers…', shortcut: 'Ctrl+Maj+E', icon: <FolderOpen size={15} />, onSelect: () => { setPage('explorer'); setActiveId(null); setActiveGroupId(null); setActiveSmartGroup(null); } },
       { id: 'folder-search', label: 'Rechercher dans un dossier…', icon: <FolderSearch size={15} />, dividerBefore: true, disabled: !isTauri(), onSelect: () => setFolderSearchOpen(true) },
-      { id: 'compare-text', label: 'Comparer des fichiers texte…', icon: <FileDiff size={15} />, onSelect: () => setTextDiffOpen(true) },
+      { id: 'compare-text', label: 'Comparer des fichiers…', shortcut: 'Ctrl+Maj+D', icon: <FileDiff size={15} />, onSelect: () => setTextDiffOpen(true) },
+      { id: 'quick-convert', label: 'Convertir ce fichier…', shortcut: 'Ctrl+Maj+C', icon: <RefreshCw size={15} />, disabled: !activeDoc, onSelect: () => setQuickConverterOpen(true) },
+      { id: 'inspect-security', label: 'Inspecter les contenus cachés…', shortcut: 'Ctrl+Maj+Y', icon: <ShieldAlert size={15} />, disabled: !activeDoc, onSelect: () => {
+        if (!activeDoc) return;
+        const cached = securityReports[activeDoc.id];
+        if (cached) setActiveSecurityReport(cached);
+        else void runDocumentSecurityScan(activeDoc, { force: true });
+      } },
       { id: 'save', label: 'Enregistrer', shortcut: 'Ctrl+S', icon: <Save size={15} />, disabled: !dirty || !canEdit, onSelect: () => void handleSave() },
       { id: 'save-as', label: 'Enregistrer sous…', shortcut: 'Ctrl+Maj+S', icon: <FileText size={15} />, disabled: !canEdit, onSelect: () => void handleSave(true) },
       { id: 'print', label: 'Imprimer…', shortcut: 'Ctrl+P', icon: <Printer size={15} />, disabled: !activeDoc, dividerBefore: true, onSelect: openPrintDialog },
@@ -1602,6 +1875,7 @@ export default function App() {
     ] },
     { id: 'view', label: 'Affichage', items: [
       { id: 'home', label: 'Accueil', icon: <LayoutGrid size={15} />, onSelect: () => { setPage('home'); setActiveId(null); setActiveGroupId(null); setActiveSmartGroup(null); } },
+      { id: 'explorer-view', label: 'Explorateur local', shortcut: 'Ctrl+Maj+E', icon: <FolderOpen size={15} />, onSelect: () => { setPage('explorer'); setActiveId(null); setActiveGroupId(null); setActiveSmartGroup(null); } },
       { id: 'recents', label: 'Fichiers récents', icon: <Clock3 size={15} />, onSelect: () => { setPage('recents'); setActiveId(null); setActiveGroupId(null); setActiveSmartGroup(null); } },
       { id: 'smart-pdf', label: 'PDF ouverts récemment', icon: <FileType2 size={15} />, onSelect: () => openSmartGroup('pdf') },
       { id: 'smart-images', label: 'Images récentes', icon: <FileImage size={15} />, onSelect: () => openSmartGroup('image') },
@@ -1615,7 +1889,7 @@ export default function App() {
       { id: 'fullscreen-window', label: fullscreenKind ? 'Quitter le plein écran de la fenêtre' : 'Plein écran de la fenêtre', shortcut: 'F11', icon: fullscreenKind ? <Minimize2 size={15} /> : <Maximize2 size={15} />, disabled: !fullscreen.supported, onSelect: () => void toggleWindowFullscreen() },
       { id: 'immersive', label: immersive ? 'Quitter le mode immersion' : 'Mode immersion (document seul)', shortcut: 'Ctrl+Maj+F', icon: immersive ? <Minimize2 size={15} /> : <Expand size={15} />, onSelect: toggleImmersive },
       { id: 'theme', label: preferences.theme === 'light' ? 'Activer le thème sombre' : 'Activer le thème clair', icon: preferences.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />, onSelect: () => updatePreference('theme', preferences.theme === 'light' ? 'dark' : 'light') },
-      { id: 'settings', label: 'Paramètres…', shortcut: 'Ctrl+,', icon: <Settings2 size={15} />, dividerBefore: true, onSelect: () => setSettingsOpen(true) },
+      { id: 'settings', label: 'Paramètres…', shortcut: 'Ctrl+,', icon: <Settings2 size={15} />, dividerBefore: true, onSelect: () => openSettingsPage('all') },
     ] },
     { id: 'help', label: 'Aide', items: [
       { id: 'welcome-guide', label: 'Guide de prise en main', icon: <BookOpenText size={15} />, onSelect: () => setWelcomeOpen(true) },
@@ -1627,12 +1901,20 @@ export default function App() {
 
   const commands: CommandOption[] = [
     { id: 'open', label: 'Ouvrir un fichier', detail: 'Parcourir votre appareil', shortcut: 'Ctrl+O', keywords: 'parcourir importer', icon: <FileUp size={16} />, onSelect: () => void handleOpen() },
+    { id: 'explorer-open', label: 'Ouvrir l’explorateur local', detail: 'Parcourir un dossier, prévisualiser et lancer des actions groupées', shortcut: 'Ctrl+Maj+E', keywords: 'explorateur dossier répertoire arborescence fichiers', icon: <FolderOpen size={16} />, onSelect: () => { setPage('explorer'); setActiveId(null); setActiveGroupId(null); setActiveSmartGroup(null); } },
+    { id: 'security-inspect', label: 'Inspecter les contenus cachés et instructions', detail: activeDoc ? `Analyser « ${activeDoc.name} » en lecture seule` : 'Ouvrez d’abord un fichier', shortcut: 'Ctrl+Maj+Y', keywords: 'sécurité contenu caché prompt injection invisible unicode pdf métadonnées', icon: <ShieldAlert size={16} />, disabled: !activeDoc, onSelect: () => {
+      if (!activeDoc) return;
+      const cached = securityReports[activeDoc.id];
+      if (cached) setActiveSecurityReport(cached);
+      else void runDocumentSecurityScan(activeDoc, { force: true });
+    } },
+    { id: 'quick-convert', label: 'Convertir le fichier actif', detail: activeDoc ? `Choisir un format cible pour « ${activeDoc.name} »` : 'Ouvrez d’abord un fichier', shortcut: 'Ctrl+Maj+C', keywords: 'convertir conversion format exporter pdf image markdown html', icon: <RefreshCw size={16} />, disabled: !activeDoc, onSelect: () => setQuickConverterOpen(true) },
     { id: 'folder-search', label: 'Rechercher dans un dossier', detail: 'Recherche locale à la demande', keywords: 'chercher dossier contenu fichiers', icon: <FolderSearch size={16} />, disabled: !isTauri(), onSelect: () => setFolderSearchOpen(true) },
     { id: 'studio-open', label: 'Ouvrir l’atelier', detail: 'Traiter, convertir et analyser des fichiers localement', keywords: 'atelier pdf image ocr conversion traitement', icon: <Wrench size={16} />, onSelect: () => openStudio(null) },
     { id: 'studio-pdf-open', label: 'Atelier PDF', detail: 'Fusionner, découper, compresser, filigraner', keywords: 'atelier pdf fusion découpe compression', icon: <FileType2 size={16} />, onSelect: () => openStudio({ operationId: 'pdf.merge', family: 'pdf' }) },
     { id: 'studio-images-open', label: 'Atelier images', detail: 'Convertir, optimiser, modifier, planches-contacts', keywords: 'atelier image conversion optimisation', icon: <FileImage size={16} />, onSelect: () => openStudio({ operationId: 'image.convert', family: 'image' }) },
     { id: 'studio-ocr-open', label: 'OCR et scans', detail: 'Reconnaître le texte, créer un PDF interrogeable', keywords: 'ocr texte scan numérisation tesseract', icon: <BookOpen size={16} />, onSelect: () => openStudio({ operationId: 'ocr.image' }) },
-    { id: 'compare-text', label: 'Comparer des fichiers texte', detail: 'Afficher les différences de deux onglets', keywords: 'diff comparaison code texte', icon: <FileDiff size={16} />, onSelect: () => setTextDiffOpen(true) },
+    { id: 'compare-text', label: 'Comparer des fichiers', detail: 'Afficher les différences texte, PDF, images ou binaires', shortcut: 'Ctrl+Maj+D', keywords: 'diff comparaison code texte pdf image', icon: <FileDiff size={16} />, onSelect: () => setTextDiffOpen(true) },
     { id: 'save', label: 'Enregistrer', detail: 'Sauvegarder les modifications', shortcut: 'Ctrl+S', keywords: 'sauvegarde fichier', icon: <Save size={16} />, disabled: !dirty || !canEdit, onSelect: () => void handleSave() },
     { id: 'print', label: 'Imprimer le fichier', detail: activeDoc ? `Envoyer « ${activeDoc.name} » à l’imprimante` : 'Ouvrez d’abord un fichier', shortcut: 'Ctrl+P', keywords: 'imprimer imprimante papier impression', icon: <Printer size={16} />, disabled: !activeDoc, onSelect: openPrintDialog },
     { id: 'file-info', label: 'Informations sur le fichier', detail: 'Pages, caractères, mots, dimensions, métadonnées', shortcut: 'Ctrl+I', keywords: 'informations statistiques mesures pages caractères mots taille métadonnées', icon: <FileSearch size={16} />, disabled: !activeDoc, onSelect: openFileInfoDialog },
@@ -1645,7 +1927,7 @@ export default function App() {
     { id: 'fullscreen-window', label: fullscreenKind ? 'Quitter le plein écran' : 'Passer en plein écran', detail: fullscreen.supported ? 'Fenêtre entière sur tout l’écran' : 'Indisponible dans cet environnement', shortcut: 'F11', keywords: 'plein écran fullscreen agrandir écran entier', icon: fullscreenKind ? <Minimize2 size={16} /> : <Maximize2 size={16} />, disabled: !fullscreen.supported, onSelect: () => void toggleWindowFullscreen() },
     { id: 'immersive', label: immersive ? 'Quitter le mode immersion' : 'Mode immersion', detail: 'Masquer la barre latérale, les menus et les onglets', shortcut: 'Ctrl+Maj+F', keywords: 'immersion concentration lecture seule document', icon: immersive ? <Minimize2 size={16} /> : <Expand size={16} />, onSelect: toggleImmersive },
     { id: 'theme', label: 'Changer de thème', detail: `Passer au thème ${preferences.theme === 'light' ? 'sombre' : 'clair'}`, keywords: 'personnalisation apparence', icon: preferences.theme === 'light' ? <Moon size={16} /> : <Sun size={16} />, onSelect: () => updatePreference('theme', preferences.theme === 'light' ? 'dark' : 'light') },
-    { id: 'settings', label: 'Ouvrir les paramètres', detail: 'Apparence, barre d’outils et éditeur', shortcut: 'Ctrl+,', keywords: 'options personnaliser', icon: <Settings2 size={16} />, onSelect: () => setSettingsOpen(true) },
+    { id: 'settings', label: 'Ouvrir les paramètres', detail: 'Apparence, barre d’outils et éditeur', shortcut: 'Ctrl+,', keywords: 'options personnaliser', icon: <Settings2 size={16} />, onSelect: () => openSettingsPage('all') },
     { id: 'welcome-guide', label: 'Afficher le guide de prise en main', detail: 'Revoir les premières étapes de Noto', keywords: 'aide bienvenue premier démarrage', icon: <BookOpenText size={16} />, onSelect: () => setWelcomeOpen(true) },
     { id: 'shortcuts', label: 'Afficher les raccourcis clavier', detail: 'Voir toutes les commandes clavier', keywords: 'aide clavier', icon: <Keyboard size={16} />, onSelect: () => setShortcutsOpen(true) },
   ];
@@ -1755,7 +2037,7 @@ export default function App() {
         { id: 'context-open', label: 'Ouvrir un fichier…', shortcut: 'Ctrl+O', icon: <FileUp size={15} />, onSelect: () => void handleOpen() },
         { id: 'context-new-group', label: 'Créer un groupe…', icon: <FolderPlus size={15} />, dividerBefore: true, disabled: groups.length >= 30, onSelect: () => openGroupDialog() },
         { id: 'context-home', label: 'Accueil', icon: <LayoutGrid size={15} />, onSelect: () => { setPage('home'); setActiveId(null); setActiveGroupId(null); } },
-        { id: 'context-settings', label: 'Paramètres…', icon: <Settings2 size={15} />, dividerBefore: true, onSelect: () => setSettingsOpen(true) },
+        { id: 'context-settings', label: 'Paramètres…', icon: <Settings2 size={15} />, dividerBefore: true, onSelect: () => openSettingsPage('all') },
       );
     }
 
@@ -1798,71 +2080,90 @@ export default function App() {
   }
 
   return (
-    <div className={`app-shell theme-${preferences.theme} ${preferences.sidebarCollapsed ? 'sidebar-collapsed' : ''} ${preferences.compactToolbar ? 'toolbar-compact' : ''} ${immersive ? 'immersive' : ''} ${topbarFitClasses(topbarStage)}`} style={{ '--reader-size': `${preferences.textSize}px` } as CSSProperties} onDragEnter={onDragOver} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} onContextMenu={handleAppContextMenu}>
+    <div className={`app-shell theme-${effectiveTheme} ${preferences.sidebarCollapsed ? 'sidebar-collapsed' : ''} ${preferences.compactToolbar ? 'toolbar-compact' : ''} ${immersive ? 'immersive' : ''} ${topbarFitClasses(topbarStage)}`} style={{ '--reader-size': `${preferences.textSize}px` } as CSSProperties} onDragEnter={onDragOver} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} onContextMenu={handleAppContextMenu}>
       <input ref={inputRef} className="visually-hidden" type="file" multiple onChange={onInputFiles} aria-label="Sélectionner des fichiers" />
-      <aside className="sidebar">
+      <aside className={`sidebar ${page === 'settings' ? 'sidebar-is-settings' : ''}`}>
         <div className="brand-lockup" onClick={() => { setPage('home'); setActiveId(null); }} role="button" tabIndex={0}>
           <span className="brand-mark" aria-hidden="true"><span /><span /><i /></span>
           <span className="brand-name">noto</span>
+          {page === 'settings' && <span className="brand-build">RÉGLAGES</span>}
         </div>
 
-        <div className="sidebar-main-action"><OpenDialogButton onClick={() => void handleOpen()} compact language={preferences.language} /></div>
+        {page === 'settings' ? (
+          <SettingsSidebarNav
+            activeSection={settingsSection}
+            language={preferences.language}
+            securityEnabled={preferences.securityAutoAnalyze}
+            onSelectSection={setSettingsSection}
+            onBack={closeSettingsPage}
+          />
+        ) : (
+          <>
+            <div className="sidebar-main-action"><OpenDialogButton onClick={() => void handleOpen()} compact language={preferences.language} /></div>
 
-        <nav className="sidebar-nav" aria-label="Navigation principale">
-          <button className={`nav-item ${page === 'home' ? 'active' : ''}`} type="button" onClick={() => { setPage('home'); setActiveId(null); setActiveGroupId(null); }}>
-            <LayoutGrid size={17} /><span>{tLang(preferences.language, 'nav.home')}</span>
-          </button>
-          <button className={`nav-item ${page === 'recents' ? 'active' : ''}`} type="button" onClick={() => { setPage('recents'); setActiveId(null); setActiveGroupId(null); }}>
-            <Clock3 size={17} /><span>{tLang(preferences.language, 'nav.recents')}</span><span className="nav-count">{recents.length || ''}</span>
-          </button>
-          <button className={`nav-item ${page === 'studio' ? 'active' : ''}`} type="button" title="Atelier : traiter, convertir et analyser vos fichiers" onClick={() => openStudio(null)}>
-            <Wrench size={17} /><span>{tLang(preferences.language, 'nav.atelier')}</span>
-          </button>
-        </nav>
+            <nav className="sidebar-nav" aria-label="Navigation principale">
+              <button className={`nav-item ${page === 'home' ? 'active' : ''}`} type="button" onClick={() => { setPage('home'); setActiveId(null); setActiveGroupId(null); }}>
+                <LayoutGrid size={17} /><span>{tLang(preferences.language, 'nav.home')}</span>
+              </button>
+              <button className={`nav-item ${page === 'explorer' ? 'active' : ''}`} type="button" title="Explorateur local de dossiers (Ctrl+Maj+E)" onClick={() => { setPage('explorer'); setActiveId(null); setActiveGroupId(null); setActiveSmartGroup(null); }}>
+                <FolderOpen size={17} /><span>{preferences.language === 'fr' ? 'Explorateur' : 'Explorer'}</span>
+              </button>
+              <button className={`nav-item ${page === 'recents' ? 'active' : ''}`} type="button" onClick={() => { setPage('recents'); setActiveId(null); setActiveGroupId(null); }}>
+                <Clock3 size={17} /><span>{tLang(preferences.language, 'nav.recents')}</span><span className="nav-count">{recents.length || ''}</span>
+              </button>
+              <button className={`nav-item ${page === 'studio' ? 'active' : ''}`} type="button" title="Atelier : traiter, convertir et analyser vos fichiers" onClick={() => openStudio(null)}>
+                <Wrench size={17} /><span>{tLang(preferences.language, 'nav.atelier')}</span>
+              </button>
+            </nav>
 
-        <section className="sidebar-group-section" aria-label="Groupes de fichiers">
-          <div className="sidebar-group-heading"><span>{tLang(preferences.language, 'nav.groups').toUpperCase()}</span><button type="button" title={tLang(preferences.language, 'nav.createGroup')} aria-label={tLang(preferences.language, 'nav.createGroup')} disabled={groups.length >= 30} onClick={() => openGroupDialog()}><Plus size={15} /></button></div>
-          <div className="sidebar-group-list">
-            {groups.map((group) => <button className={`group-nav-item ${page === 'group' && activeGroupId === group.id ? 'active' : ''}`} type="button" key={group.id} data-context-group-id={group.id} title={`${group.name} · ${group.files.length} fichier${group.files.length === 1 ? '' : 's'}`} onClick={() => { setActiveGroupId(group.id); setActiveId(null); setPage('group'); }}>
-              <span className={`group-color-dot color-${group.color}`} /><span className="group-nav-label">{group.name}</span><span className="group-nav-count">{group.files.length}</span>
-            </button>)}
-            {groups.length === 0 && <div className="sidebar-group-empty">{tLang(preferences.language, 'nav.emptyGroups')}</div>}
-          </div>
-        </section>
+            <section className="sidebar-group-section" aria-label="Groupes de fichiers">
+              <div className="sidebar-group-heading"><span>{tLang(preferences.language, 'nav.groups').toUpperCase()}</span><button type="button" title={tLang(preferences.language, 'nav.createGroup')} aria-label={tLang(preferences.language, 'nav.createGroup')} disabled={groups.length >= 30} onClick={() => openGroupDialog()}><Plus size={15} /></button></div>
+              <div className="sidebar-group-list">
+                {groups.map((group) => <button className={`group-nav-item ${page === 'group' && activeGroupId === group.id ? 'active' : ''}`} type="button" key={group.id} data-context-group-id={group.id} title={`${group.name} · ${group.files.length} fichier${group.files.length === 1 ? '' : 's'}`} onClick={() => { setActiveGroupId(group.id); setActiveId(null); setPage('group'); }}>
+                  <span className={`group-color-dot color-${group.color}`} /><span className="group-nav-label">{group.name}</span><span className="group-nav-count">{group.files.length}</span>
+                </button>)}
+                {groups.length === 0 && <div className="sidebar-group-empty">{tLang(preferences.language, 'nav.emptyGroups')}</div>}
+              </div>
+            </section>
 
-        <section className="sidebar-group-section smart-group-section" aria-label="Collections intelligentes">
-          <div className="sidebar-group-heading"><span>{tLang(preferences.language, 'nav.quickCollections').toUpperCase()}</span></div>
-          <div className="sidebar-group-list">
-            <button className={`group-nav-item ${page === 'smart-group' && activeSmartGroup === 'pdf' ? 'active' : ''}`} type="button" onClick={() => openSmartGroup('pdf')} title={`PDF ouverts récemment · ${recents.filter((recent) => recent.kind === 'pdf').length}`}>
-              <span className="group-color-dot color-violet" /><span className="group-nav-label">{tLang(preferences.language, 'nav.pdfRecents')}</span><span className="group-nav-count">{recents.filter((recent) => recent.kind === 'pdf').length}</span>
-            </button>
-            <button className={`group-nav-item ${page === 'smart-group' && activeSmartGroup === 'image' ? 'active' : ''}`} type="button" onClick={() => openSmartGroup('image')} title={`Images récentes · ${recents.filter((recent) => recent.kind === 'image').length}`}>
-              <span className="group-color-dot color-blue" /><span className="group-nav-label">{tLang(preferences.language, 'nav.imageRecents')}</span><span className="group-nav-count">{recents.filter((recent) => recent.kind === 'image').length}</span>
-            </button>
-          </div>
-        </section>
+            <section className="sidebar-group-section smart-group-section" aria-label="Collections intelligentes">
+              <div className="sidebar-group-heading"><span>{tLang(preferences.language, 'nav.quickCollections').toUpperCase()}</span></div>
+              <div className="sidebar-group-list">
+                <button className={`group-nav-item ${page === 'smart-group' && activeSmartGroup === 'pdf' ? 'active' : ''}`} type="button" onClick={() => openSmartGroup('pdf')} title={`PDF ouverts récemment · ${recents.filter((recent) => recent.kind === 'pdf').length}`}>
+                  <span className="group-color-dot color-violet" /><span className="group-nav-label">{tLang(preferences.language, 'nav.pdfRecents')}</span><span className="group-nav-count">{recents.filter((recent) => recent.kind === 'pdf').length}</span>
+                </button>
+                <button className={`group-nav-item ${page === 'smart-group' && activeSmartGroup === 'image' ? 'active' : ''}`} type="button" onClick={() => openSmartGroup('image')} title={`Images récentes · ${recents.filter((recent) => recent.kind === 'image').length}`}>
+                  <span className="group-color-dot color-blue" /><span className="group-nav-label">{tLang(preferences.language, 'nav.imageRecents')}</span><span className="group-nav-count">{recents.filter((recent) => recent.kind === 'image').length}</span>
+                </button>
+              </div>
+            </section>
 
-        <div className="sidebar-recents-header">
-          <span>{tLang(preferences.language, 'nav.recentlyOpened').toUpperCase()}</span>
-          <button type="button" title={preferences.language === 'fr' ? 'Effacer la liste des récents' : 'Clear recent files'} aria-label={preferences.language === 'fr' ? 'Effacer les fichiers récents' : 'Clear recent files'} onClick={() => { setRecents([]); notify('La liste des fichiers récents a été effacée.'); }}><MoreHorizontal size={17} /></button>
-        </div>
-        <div className="sidebar-recent-list">
-          {recents.slice(0, 6).map((recent) => (
-            <button className={`recent-file ${activeDoc?.path === recent.path && page === 'file' ? 'selected' : ''}`} type="button" key={recent.id} data-context-file-id={recent.id} onClick={() => void handleRecent(recent)} title={preferences.hidePaths ? recent.name : recent.path}>
-              <span className={`file-type-icon type-${recent.kind}`}>{kindIcon(recent.kind, 15)}</span>
-              <span className="recent-file-copy"><span className="recent-file-name">{recent.name}</span><span className="recent-file-date">{formatRelativeDate(recent.lastOpened)}</span></span>
-            </button>
-          ))}
-          {recents.length === 0 && <div className="sidebar-empty">{tLang(preferences.language, 'nav.emptyRecents')}</div>}
-        </div>
+            <div className="sidebar-recents-header">
+              <span>{tLang(preferences.language, 'nav.recentlyOpened').toUpperCase()}</span>
+              <button type="button" title={preferences.language === 'fr' ? 'Effacer la liste des récents' : 'Clear recent files'} aria-label={preferences.language === 'fr' ? 'Effacer les fichiers récents' : 'Clear recent files'} onClick={() => { setRecents([]); notify('La liste des fichiers récents a été effacée.'); }}><MoreHorizontal size={17} /></button>
+            </div>
+            <div className="sidebar-recent-list">
+              {recents.slice(0, 6).map((recent) => (
+                <button className={`recent-file ${activeDoc?.path === recent.path && page === 'file' ? 'selected' : ''}`} type="button" key={recent.id} data-context-file-id={recent.id} onClick={() => void handleRecent(recent)} title={preferences.hidePaths ? recent.name : recent.path}>
+                  <span className={`file-type-icon type-${recent.kind}`}>{kindIcon(recent.kind, 15)}</span>
+                  <span className="recent-file-copy"><span className="recent-file-name">{recent.name}</span><span className="recent-file-date">{formatRelativeDate(recent.lastOpened)}</span></span>
+                </button>
+              ))}
+              {recents.length === 0 && <div className="sidebar-empty">{tLang(preferences.language, 'nav.emptyRecents')}</div>}
+            </div>
+          </>
+        )}
 
         <div className="sidebar-bottom">
           <div className="privacy-note"><ShieldCheck size={15} /><span>{preferences.language === 'fr' ? <>Vos fichiers restent<br />sur cet appareil</> : <>Your files stay<br />on this device</>}</span></div>
           <div className="sidebar-footer-actions">
-            <button className="footer-icon-button" type="button" title={preferences.language === 'fr' ? (preferences.theme === 'light' ? 'Activer le thème sombre' : 'Activer le thème clair') : (preferences.theme === 'light' ? 'Enable dark theme' : 'Enable light theme')} aria-label={preferences.language === 'fr' ? 'Changer de thème' : 'Change theme'} onClick={() => updatePreference('theme', preferences.theme === 'light' ? 'dark' : 'light')}>
-              {preferences.theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+            <button className="footer-icon-button" type="button" title={preferences.language === 'fr' ? (effectiveTheme === 'light' ? 'Activer le thème sombre' : 'Activer le thème clair') : (effectiveTheme === 'light' ? 'Enable dark theme' : 'Enable light theme')} aria-label={preferences.language === 'fr' ? 'Changer de thème' : 'Change theme'} onClick={() => updatePreference('theme', effectiveTheme === 'light' ? 'dark' : 'light')}>
+              {effectiveTheme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
             </button>
-            <button className="footer-settings" type="button" onClick={() => setSettingsOpen(true)}><Settings2 size={16} /><span>{tLang(preferences.language, 'settings.title')}</span></button>
+            <button className={`footer-settings ${page === 'settings' ? 'active' : ''}`} type="button" onClick={() => page === 'settings' ? closeSettingsPage() : openSettingsPage('all')}>
+              <Settings2 size={16} />
+              <span>{tLang(preferences.language, 'settings.title')}</span>
+            </button>
           </div>
           <div className="sidebar-version"><span>Noto</span><span>{APP_VERSION}</span></div>
         </div>
@@ -1871,13 +2172,13 @@ export default function App() {
       <main className="workspace">
         <header className="topbar" ref={topbarRef}>
           <div className="topbar-title">
-            <span className="topbar-icon">{activeDoc && page === 'file' ? kindIcon(activeDoc.kind, 16) : <span className="mini-logo">N</span>}</span>
+            <span className="topbar-icon">{activeDoc && page === 'file' ? kindIcon(activeDoc.kind, 16) : page === 'settings' ? <Settings2 size={16} /> : <span className="mini-logo">N</span>}</span>
             <div className="topbar-heading">
               <div className="topbar-name-row">
-                <h1>{page === 'studio' ? tLang(preferences.language, 'nav.atelier') : page === 'recents' ? tLang(preferences.language, 'nav.recents') : page === 'smart-group' ? smartGroupTitle : page === 'group' && currentGroup ? currentGroup.name : page === 'file' && activeDoc ? activeDoc.name : tLang(preferences.language, 'nav.home')}</h1>
+                <h1>{page === 'settings' ? tLang(preferences.language, 'settings.title') : page === 'studio' ? tLang(preferences.language, 'nav.atelier') : page === 'explorer' ? (preferences.language === 'fr' ? 'Explorateur' : 'Explorer') : page === 'recents' ? tLang(preferences.language, 'nav.recents') : page === 'smart-group' ? smartGroupTitle : page === 'group' && currentGroup ? currentGroup.name : page === 'file' && activeDoc ? activeDoc.name : tLang(preferences.language, 'nav.home')}</h1>
                 {page === 'file' && activeDoc && activeDoc.content !== activeDoc.savedContent && <span className="unsaved-indicator" title="Modifications non enregistrées" />}
               </div>
-              <span className="topbar-subtitle">{page === 'studio' ? 'Traitement local · aucun envoi en ligne' : page === 'file' && activeDoc ? `${getFormatLabel(activeDoc.kind)}${activeDoc.path && activeDoc.source === 'desktop' && !preferences.hidePaths ? ` · ${activeDoc.path}` : ''}` : page === 'group' && currentGroup ? `${currentGroup.files.length} fichier${currentGroup.files.length === 1 ? '' : 's'} · Espace local` : page === 'smart-group' ? `${smartGroupFiles.length} fichier${smartGroupFiles.length === 1 ? '' : 's'} · Collection dynamique locale` : 'Espace local'}</span>
+              <span className="topbar-subtitle">{page === 'settings' ? (preferences.language === 'fr' ? 'Personnalisation locale · vos préférences restent sur cet appareil' : 'Local preferences · stored on this device') : page === 'studio' ? 'Traitement local · aucun envoi en ligne' : page === 'explorer' ? 'Navigation locale de dossiers · aucun fichier déplacé sans votre accord' : page === 'file' && activeDoc ? `${getFormatLabel(activeDoc.kind)}${activeDoc.path && activeDoc.source === 'desktop' && !preferences.hidePaths ? ` · ${activeDoc.path}` : ''}` : page === 'group' && currentGroup ? `${currentGroup.files.length} fichier${currentGroup.files.length === 1 ? '' : 's'} · Espace local` : page === 'smart-group' ? `${smartGroupFiles.length} fichier${smartGroupFiles.length === 1 ? '' : 's'} · Collection dynamique locale` : 'Espace local'}</span>
             </div>
           </div>
 
@@ -1895,11 +2196,35 @@ export default function App() {
                 <button className={editorMode === 'preview' ? 'selected' : ''} type="button" title="Afficher uniquement l’aperçu" aria-label="Afficher uniquement l’aperçu" onClick={() => setEditorMode('preview')}><BookOpenText size={14} /><span>Aperçu</span></button>
               </div>}
               {toolbar}
-              {comparableDocuments.length > 1 && <button className="secondary-button topbar-compare-button" type="button" title="Comparer les fichiers texte ouverts" onClick={() => setTextDiffOpen(true)}><FileDiff size={14} /><span>Comparer</span></button>}
+              <button
+                className={`icon-action topbar-security-button ${securityReports[activeDoc.id] && hasNotableSecurityFindings(securityReports[activeDoc.id]) ? 'has-findings' : ''}`}
+                type="button"
+                title="Inspecter les contenus cachés et instructions (Ctrl+Maj+Y)"
+                aria-label="Inspecter les contenus cachés"
+                onClick={() => {
+                  const cached = securityReports[activeDoc.id];
+                  if (cached) setActiveSecurityReport(cached);
+                  else void runDocumentSecurityScan(activeDoc, { force: true });
+                }}
+              >
+                {securityReports[activeDoc.id] && hasNotableSecurityFindings(securityReports[activeDoc.id])
+                  ? <ShieldAlert size={16} />
+                  : <ShieldCheck size={16} />}
+              </button>
+              <button
+                className="icon-action topbar-convert-button"
+                type="button"
+                title="Convertir ce fichier (Ctrl+Maj+C)"
+                aria-label="Convertir ce fichier"
+                onClick={() => setQuickConverterOpen(true)}
+              >
+                <RefreshCw size={15} />
+              </button>
+              {comparableDocuments.length > 1 && <button className="secondary-button topbar-compare-button" type="button" title="Comparer les fichiers ouverts (Ctrl+Maj+D)" onClick={() => setTextDiffOpen(true)}><FileDiff size={14} /><span>Comparer</span></button>}
             </>}
             {immersive && <button className="icon-action immersive-exit" type="button" title="Quitter le mode immersion (Échap)" aria-label="Quitter le mode immersion" onClick={toggleImmersive}><Minimize2 size={17} /></button>}
             {fullscreen.supported && <button className="icon-action" type="button" title={fullscreenKind ? 'Quitter le plein écran (F11)' : 'Plein écran (F11)'} aria-label={fullscreenKind ? 'Quitter le plein écran' : 'Passer en plein écran'} aria-pressed={Boolean(fullscreenKind)} onClick={() => void toggleWindowFullscreen()}>{fullscreenKind ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>}
-            <button className="icon-action settings-top-action" type="button" title="Paramètres (Ctrl+,)" aria-label="Paramètres" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /></button>
+            <button className={`icon-action settings-top-action ${page === 'settings' ? 'is-active' : ''}`} type="button" title="Paramètres (Ctrl+,)" aria-label="Paramètres" aria-pressed={page === 'settings'} onClick={() => page === 'settings' ? closeSettingsPage() : openSettingsPage('all')}><Settings2 size={17} /></button>
           </div>
         </header>
 
@@ -1975,12 +2300,49 @@ export default function App() {
               <StudioScreen request={studioRequest} onClose={() => { setStudioRequest(null); setPage('home'); }} />
             </Suspense>
           )}
-          {page === 'home' && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
+          {page === 'explorer' && (
+            <Suspense fallback={<div className="viewer-empty">Ouverture de l’explorateur…</div>}>
+              <FileExplorerScreen
+                recentFiles={recents}
+                onOpenDocuments={openLoadedDocuments}
+                onOpenRecentPath={(path) => { void openTauriPath(path); }}
+                onToggleFavoriteRecent={(path) => {
+                  setRecents((current) => current.map((item) => item.path === path ? { ...item, favorite: !item.favorite } : item));
+                }}
+                onInspectDocumentSecurity={(doc) => { void runDocumentSecurityScan(doc, { force: true }); }}
+                onSendFilesToStudio={(files) => openStudio({ browserFiles: files })}
+                onClose={() => setPage('home')}
+                onNotify={notify}
+              />
+            </Suspense>
+          )}
+          {page === 'settings' && (
+            <SettingsWorkspace
+              preferences={preferences}
+              activeSection={settingsSection}
+              onSelectSection={setSettingsSection}
+              onChange={updatePreference}
+              onClose={closeSettingsPage}
+              onClearRecents={() => { setRecents([]); notify('La liste des fichiers récents a été effacée.'); }}
+              onResetDefaults={resetPreferences}
+              onClearDrafts={clearDraftRecoveryData}
+              onMoveToolbar={moveToolbarAction}
+              onToggleToolbar={toggleToolbarAction}
+              onOpenShortcuts={() => setShortcutsOpen(true)}
+              onOpenWindowsDefaults={() => void openWindowsDefaults()}
+              onOpenReleasePage={() => void openReleasePage()}
+              onCheckForUpdates={() => checkForSignedUpdate(false)}
+              onOpenIndexedResult={(path) => void openTauriPath(path)}
+              onExportBackup={exportLocalSettings}
+              onImportBackup={(file) => void importLocalSettings(file)}
+            />
+          )}
+          {page === 'home' && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onOpenExplorer={openExplorerPage} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
           {page === 'recents' && <RecentScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onRecent={(recent) => void handleRecent(recent)} onRemove={(id) => setRecents((current) => current.filter((item) => item.id !== id))} onTogglePin={(recent) => setRecents((current) => current.map((item) => item.id === recent.id ? { ...item, pinned: !item.pinned } : item))} />}
           {page === 'smart-group' && activeSmartGroup && <SmartGroupScreen title={smartGroupTitle} kind={activeSmartGroup} files={smartGroupFiles} hidePaths={preferences.hidePaths} onRecent={(recent) => void handleRecent(recent)} />}
-          {page === 'smart-group' && !activeSmartGroup && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
+          {page === 'smart-group' && !activeSmartGroup && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onOpenExplorer={openExplorerPage} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
           {page === 'group' && currentGroup && <GroupScreen group={currentGroup} hidePaths={preferences.hidePaths} onOpen={() => void handleOpen()} onOpenAll={() => void openAllGroupFiles(currentGroup)} onRecent={(recent) => void handleRecent(recent)} onRemoveFile={(id) => setGroups((current) => removeGroupFile(current, currentGroup.id, id))} onRemoveFiles={(ids) => setGroups((current) => removeGroupFiles(current, currentGroup.id, ids))} onRename={() => setGroupDialog({ groupId: currentGroup.id })} onDelete={deleteCurrentGroup} />}
-          {page === 'group' && !currentGroup && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
+          {page === 'group' && !currentGroup && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onOpenExplorer={openExplorerPage} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
           {page === 'file' && activeDoc && <div className={`document-workspace ${activeDoc.kind === 'markdown' ? 'is-markdown' : ''}`}>
             {activeDoc.truncated && <div className="partial-warning"><CircleHelp size={15} /><span>Aperçu partiel — le contenu complet reste accessible lorsque le lecteur le permet. L’édition et l’enregistrement sont désactivés.</span></div>}
             {activeDoc.kind === 'unknown' && !canReadText ? <UnsupportedFile document={activeDoc} onOpenText={() => setTextFallbackIds((current) => new Set(current).add(activeDoc.id))} /> : (
@@ -1995,15 +2357,25 @@ export default function App() {
                 editorRef={editorRef}
                 searchQuery={searchOpen ? query : ''}
                 pdfSearchRequest={pdfFindRequest}
+                pdfTargetPageRequest={pdfTargetPageRequest}
+                editorTargetLineRequest={editorTargetLineRequest}
+                versionSnapshots={activeVersionSnapshots}
                 fileContextItems={fileContextActions(recentFromDocument(activeDoc))}
                 onOpenPath={navigateImageSibling}
                 onProgressiveContent={commitProgressiveContent}
                 onReadout={setViewerReadout}
+                onStageThemeChange={(theme) => updatePreference('pdfStageTheme', theme)}
+                onPrint={openPrintDialog}
+                onOpenInStudio={() => openDocumentInStudio(activeDoc)}
+                fullscreenSupported={fullscreen.supported}
+                isFullscreen={Boolean(fullscreenKind)}
+                onToggleFullscreen={() => void toggleWindowFullscreen()}
+                notify={notify}
                 printRef={viewerPrintRef}
               />
             )}
           </div>}
-          {page === 'file' && !activeDoc && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
+          {page === 'file' && !activeDoc && <HomeScreen recents={recents} hidePaths={preferences.hidePaths} language={preferences.language} onOpen={() => void handleOpen()} onOpenExplorer={openExplorerPage} onRecent={(recent) => void handleRecent(recent)} onViewAll={() => setPage('recents')} />}
         </section>
 
         {page === 'file' && activeDoc && <footer className="document-statusbar">
@@ -2026,12 +2398,66 @@ export default function App() {
       {dragging && <div className="drop-overlay" onDragLeave={() => setDragging(false)}><div className="drop-overlay-card"><span className="drop-icon"><FileUp size={25} /></span><strong>Déposez pour ouvrir</strong><span>Texte, code, PDF, présentations, documents et images…</span></div></div>}
       {loading && <div className="loading-overlay" aria-busy="true"><div className="loading-card" role="status" aria-live="polite"><LoaderCircle size={20} className="spin" /><div className="loading-copy"><span>{loadingMessage}</span>{loadingSlow && <small>Encore un instant : Noto termine cette opération localement. Aucun contenu n’est transmis.</small>}</div></div></div>}
       {toast && <div className={`toast toast-${toastKind}`} role="status"><span className="toast-mark">{toastKind === 'success' ? <Check size={14} /> : <CircleHelp size={14} />}</span>{toast}</div>}
-      {settingsOpen && <SettingsModal preferences={preferences} onChange={updatePreference} onClose={() => setSettingsOpen(false)} onClearRecents={() => { setRecents([]); notify('La liste des fichiers récents a été effacée.'); }} onResetDefaults={resetPreferences} onClearDrafts={clearDraftRecoveryData} onMoveToolbar={moveToolbarAction} onToggleToolbar={toggleToolbarAction} onOpenShortcuts={() => { setSettingsOpen(false); setShortcutsOpen(true); }} onOpenWindowsDefaults={() => void openWindowsDefaults()} onOpenReleasePage={() => void openReleasePage()} onCheckForUpdates={() => checkForSignedUpdate(false)} onOpenIndexedResult={(path) => { setSettingsOpen(false); void openTauriPath(path); }} onExportBackup={exportLocalSettings} onImportBackup={(file) => void importLocalSettings(file)} />}
+      <NotificationTray
+        enabled={preferences.notificationsEnabled}
+        autoCollapse={preferences.notificationsAutoCollapse}
+        onOpenSecuritySettings={() => openSettingsPage('security')}
+        onOpenSecurityReport={(reportId, docId) => {
+          const found = securityReportsByIdRef.current.get(reportId) ?? (docId ? securityReports[docId] : undefined);
+          if (found) setActiveSecurityReport(found);
+          else if (docId) {
+            const target = documentsRef.current.find((d) => d.id === docId);
+            if (target) void runDocumentSecurityScan(target, { force: true });
+          }
+        }}
+      />
+      {activeSecurityReport && (
+        <Suspense fallback={null}>
+          <SecurityReportDialog
+            report={activeSecurityReport}
+            busy={securityBusy}
+            revealInDocument={preferences.showInvisibleChars}
+            onToggleReveal={() => updatePreference('showInvisibleChars', !preferences.showInvisibleChars)}
+            onClose={() => setActiveSecurityReport(null)}
+            onRerunDeep={() => {
+              const target = documentsRef.current.find((d) => d.id === activeSecurityReport.documentId) ?? activeDoc;
+              if (target) void runDocumentSecurityScan(target, { force: true, level: 'deep' });
+            }}
+            onIgnoreSession={() => {
+              if (activeSecurityReport.documentId) ignoredSecurityDocsRef.current.add(activeSecurityReport.documentId);
+              setActiveSecurityReport(null);
+              notify('Alertes ignorées pour ce document durant cette session.');
+            }}
+            onOpenSettings={() => {
+              setActiveSecurityReport(null);
+              openSettingsPage('security');
+            }}
+            onJumpToLocation={(location) => jumpToSecurityLocation(activeSecurityReport, location)}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
+      {quickConverterOpen && activeDoc && (
+        <Suspense fallback={null}>
+          <QuickConverterDialog
+            document={activeDoc}
+            defaultImageFormat={preferences.imageDefaultExportFormat}
+            defaultImageQuality={Math.round(preferences.defaultImageQuality * 100)}
+            onClose={() => setQuickConverterOpen(false)}
+            onOpenConvertedDocument={(converted) => openLoadedDocuments([converted])}
+            onOpenFullStudio={() => {
+              setQuickConverterOpen(false);
+              openDocumentInStudio(activeDoc);
+            }}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
       {folderSearchOpen && <FolderSearchDialog hidePaths={preferences.hidePaths} onOpenFile={(path, line, query) => { setFolderSearchOpen(false); void openTauriPath(path, { line, query }); }} onClose={() => setFolderSearchOpen(false)} />}
       {textDiffOpen && <TextDiffDialog documents={documents} initialLeftId={activeDoc?.id ?? null} onOpenFile={() => void handleOpen()} onClose={() => setTextDiffOpen(false)} />}
       {fileInfoOpen && activeDoc && <FileInfoDialog document={activeDoc} readout={viewerReadout} onClose={() => setFileInfoOpen(false)} notify={notify} />}
       {printOpen && activeDoc && <PrintDialog document={activeDoc} currentPage={viewerPage} renderedHtml={printHtml || undefined} onClose={() => { setPrintOpen(false); setPrintHtml(''); }} notify={notify} />}
-      {welcomeOpen && <WelcomeDialog onOpenFile={() => { closeWelcome(); void handleOpen(); }} onPinFolder={() => void pinWelcomeFolder()} onIntegrations={() => { closeWelcome(); setSettingsOpen(true); }} onClose={closeWelcome} />}
+      {welcomeOpen && <WelcomeDialog onOpenFile={() => { closeWelcome(); void handleOpen(); }} onPinFolder={() => void pinWelcomeFolder()} onIntegrations={() => { closeWelcome(); openSettingsPage('all'); }} onClose={closeWelcome} />}
       {groupDialog && <GroupDialog group={groupDialog.groupId ? groups.find((group) => group.id === groupDialog.groupId) : undefined} onClose={() => setGroupDialog(null)} onSave={saveGroupDialog} />}
       {goToLineOpen && activeDoc && <GoToLineDialog lineCount={activeDoc.content.split('\\n').length} onGo={navigateToLine} onClose={() => setGoToLineOpen(false)} />}
       {saveAsDialogOpen && activeDoc && <SaveAsDialog fileName={activeDoc.name} error={saveAsError} onSave={(options) => void handleSave(true, options)} onClose={() => setSaveAsDialogOpen(false)} />}
@@ -2054,7 +2480,7 @@ export default function App() {
   );
 }
 
-function HomeScreen({ recents, onOpen, onRecent, onViewAll, hidePaths = false, language = 'fr' }: { recents: RecentFile[]; onOpen: () => void; onRecent: (recent: RecentFile) => void; onViewAll: () => void; hidePaths?: boolean; language?: Preferences['language'] }) {
+function HomeScreen({ recents, onOpen, onOpenExplorer, onRecent, onViewAll, hidePaths = false, language = 'fr' }: { recents: RecentFile[]; onOpen: () => void; onOpenExplorer: () => void; onRecent: (recent: RecentFile) => void; onViewAll: () => void; hidePaths?: boolean; language?: Preferences['language'] }) {
   return (
     <div className="home-screen">
       <div className="welcome-block">
@@ -2068,7 +2494,19 @@ function HomeScreen({ recents, onOpen, onRecent, onViewAll, hidePaths = false, l
           <div className="eyebrow"><span className="eyebrow-dot" />{tLang(language, 'home.eyebrow')}</div>
           <h2>{language === 'fr' ? <>Vos fichiers,<br /><em>en toute clarté.</em></> : <>Your files,<br /><em>in clear view.</em></>}</h2>
           <p>{tLang(language, 'home.subtitle')}</p>
-          <div className="welcome-actions"><OpenDialogButton onClick={onOpen} language={language} /><span className="local-hint"><ShieldCheck size={14} />{tLang(language, 'home.localHint')}</span></div>
+          <div className="welcome-actions">
+            <OpenDialogButton onClick={onOpen} language={language} />
+            <button className="secondary-button home-folder-button" type="button" onClick={onOpenExplorer}>
+              <FolderOpen size={15} />
+              <span>{language === 'fr' ? 'Ouvrir un dossier' : 'Open a folder'}</span>
+              <kbd>Ctrl Maj E</kbd>
+            </button>
+            <span className="local-hint"><ShieldCheck size={14} />{tLang(language, 'home.localHint')}</span>
+          </div>
+          <p className="drop-hint">
+            <FileUp size={13} />
+            <span>{language === 'fr' ? 'Glissez-déposez un fichier n’importe où pour l’ouvrir' : 'Drag and drop a file anywhere to open it'}</span>
+          </p>
         </div>
       </div>
 
@@ -2154,7 +2592,31 @@ function UnsupportedFile({ document, onOpenText }: { document: OpenDocument; onO
 }
 
 function ViewerContent({
-  document, documents, isEditing, editorMode, htmlMode, preferences, onChange, editorRef, searchQuery, pdfSearchRequest, fileContextItems, onOpenPath, onProgressiveContent, onReadout, printRef,
+  document,
+  documents,
+  isEditing,
+  editorMode,
+  htmlMode,
+  preferences,
+  onChange,
+  editorRef,
+  searchQuery,
+  pdfSearchRequest,
+  pdfTargetPageRequest,
+  editorTargetLineRequest,
+  versionSnapshots,
+  fileContextItems,
+  onOpenPath,
+  onProgressiveContent,
+  onReadout,
+  onStageThemeChange,
+  onPrint,
+  onOpenInStudio,
+  fullscreenSupported,
+  isFullscreen,
+  onToggleFullscreen,
+  notify,
+  printRef,
 }: {
   document: OpenDocument;
   documents: OpenDocument[];
@@ -2166,10 +2628,20 @@ function ViewerContent({
   editorRef: React.MutableRefObject<HTMLTextAreaElement | null>;
   searchQuery: string;
   pdfSearchRequest: { id: number; backwards: boolean } | null;
+  pdfTargetPageRequest: { id: number; page: number } | null;
+  editorTargetLineRequest: { line: number; nonce: number } | null;
+  versionSnapshots: DocumentVersionSnapshot[];
   fileContextItems: MenuEntry[];
   onOpenPath: (path: string) => void;
   onProgressiveContent: (documentId: string, content: string, loadedBytes: number) => void;
   onReadout: (rows: StatRow[]) => void;
+  onStageThemeChange: (theme: Preferences['pdfStageTheme']) => void;
+  onPrint: () => void;
+  onOpenInStudio: () => void;
+  fullscreenSupported: boolean;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
+  notify: (message: string, kind?: 'success' | 'error') => void;
   printRef: React.MutableRefObject<HTMLDivElement | null>;
 }) {
   const isMarkdown = document.kind === 'markdown';
@@ -2180,11 +2652,25 @@ function ViewerContent({
     return <div className={`editor-workspace editor-${editorMode} ${isMarkdown ? 'markdown-editor-workspace' : 'plain-editor-workspace'}`}>
       {showSource && <section className="editor-pane">
         <div className="pane-heading"><span>{isMarkdown ? 'MARKDOWN' : document.extension ? document.extension.toUpperCase() : 'TEXTE'} · ÉDITION</span><span>{document.content.split('\n').length} lignes</span></div>
-        <TextEditor value={document.content} extension={document.extension} onChange={onChange} lineNumbers={preferences.lineNumbers} wordWrap={preferences.wordWrap} fontSize={preferences.editorSize} disabled={document.truncated} textareaRef={editorRef} />
+        <TextEditor
+          value={document.content}
+          extension={document.extension}
+          onChange={onChange}
+          lineNumbers={preferences.lineNumbers}
+          wordWrap={preferences.wordWrap}
+          fontSize={preferences.editorSize}
+          disabled={document.truncated}
+          textareaRef={editorRef}
+          showMarkdownToolbar={preferences.markdownToolbar}
+          showInvisibleCharacters={preferences.showInvisibleChars}
+          targetLineRequest={editorTargetLineRequest}
+          versionSnapshots={versionSnapshots}
+          onRestoreVersion={onChange}
+        />
       </section>}
       {showPreview && <section className="preview-pane">
         <div className="pane-heading"><span>APERÇU EN DIRECT</span><span>{document.content.length.toLocaleString('fr-FR')} caractères</span></div>
-        <div className="preview-scroll"><Suspense fallback={<div className="viewer-empty">Préparation de l’aperçu…</div>}><MarkdownViewer source={document.content} document={document} documents={documents} /></Suspense></div>
+        <div className="preview-scroll"><Suspense fallback={<div className="viewer-empty">Préparation de l’aperçu…</div>}><MarkdownViewer source={document.content} document={document} documents={documents} showToc={preferences.markdownShowToc} /></Suspense></div>
       </section>}
     </div>;
   }
@@ -2193,150 +2679,46 @@ function ViewerContent({
     return <ProgressiveTextViewer document={document} lineNumbers={preferences.lineNumbers} wordWrap={preferences.wordWrap} fontSize={preferences.textSize} onContentLoaded={onProgressiveContent} />;
   }
 
-  if (document.kind === 'markdown') return <div className="reader-scroll" ref={printRef}><Suspense fallback={<div className="viewer-empty">Préparation du rendu…</div>}><MarkdownViewer source={document.content} document={document} documents={documents} /></Suspense></div>;
+  if (document.kind === 'markdown') return <div className="reader-scroll" ref={printRef}><Suspense fallback={<div className="viewer-empty">Préparation du rendu…</div>}><MarkdownViewer source={document.content} document={document} documents={documents} showToc={preferences.markdownShowToc} /></Suspense></div>;
   if (document.kind === 'code' || document.kind === 'text' || (document.kind === 'unknown' && (document.content.length > 0 || document.size === 0))) {
     const displayContent = document.extension === 'json' ? formatJsonForDisplay(document.content) : document.content;
     const jsonError = document.extension === 'json' ? validateJson(document.content) : null;
     const validationMessage = jsonError ? `JSON invalide · ligne ${jsonError.line}, colonne ${jsonError.column} · ${jsonError.message}` : undefined;
-    return <CodeViewer content={displayContent} extension={document.extension} lineNumbers={preferences.lineNumbers} wordWrap={preferences.wordWrap} fontSize={preferences.textSize} validationMessage={validationMessage} />;
+    return <CodeViewer content={displayContent} extension={document.extension} lineNumbers={preferences.lineNumbers} wordWrap={preferences.wordWrap} fontSize={preferences.textSize} validationMessage={validationMessage} showInvisibleCharacters={preferences.showInvisibleChars} targetLineRequest={editorTargetLineRequest} />;
   }
   if (document.kind === 'csv') return <CsvViewer content={document.content} fileName={document.name} onReadout={onReadout} />;
   if (document.kind === 'html') return htmlMode === 'preview'
     ? <HtmlViewer source={document.content} mode="preview" />
-    : <CodeViewer content={document.content} extension="html" lineNumbers={preferences.lineNumbers} wordWrap={preferences.wordWrap} fontSize={preferences.textSize} />;
-  if (document.kind === 'pdf') return <Suspense fallback={<div className="viewer-empty">Chargement du lecteur PDF…</div>}><PdfViewer document={document} searchQuery={searchQuery} searchRequest={pdfSearchRequest} fileContextItems={fileContextItems} onReadout={onReadout} /></Suspense>;
-  if (document.kind === 'image') return <div className="image-viewer-host" ref={printRef}><Suspense fallback={<div className="viewer-empty">Chargement de l’image…</div>}><ImageViewer document={document} fileContextItems={fileContextItems} onOpenPath={onOpenPath} onReadout={onReadout} /></Suspense></div>;
+    : <CodeViewer content={document.content} extension="html" lineNumbers={preferences.lineNumbers} wordWrap={preferences.wordWrap} fontSize={preferences.textSize} showInvisibleCharacters={preferences.showInvisibleChars} targetLineRequest={editorTargetLineRequest} />;
+  if (document.kind === 'pdf') return <Suspense fallback={<div className="viewer-empty">Chargement du lecteur PDF…</div>}>
+    <PdfViewer
+      document={document}
+      searchQuery={searchQuery}
+      searchRequest={pdfSearchRequest}
+      targetPageRequest={pdfTargetPageRequest}
+      fileContextItems={fileContextItems}
+      onReadout={onReadout}
+      viewerPreferences={{
+        defaultFit: preferences.pdfDefaultFit,
+        defaultZoom: preferences.pdfDefaultZoom,
+        scrollMode: preferences.pdfScrollMode,
+        spreadMode: preferences.pdfSpreadMode,
+        defaultSidebar: preferences.pdfDefaultSidebar,
+        stageTheme: preferences.pdfStageTheme,
+      }}
+      onStageThemeChange={onStageThemeChange}
+      onPrint={onPrint}
+      onOpenInStudio={onOpenInStudio}
+      fullscreenSupported={fullscreenSupported}
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={onToggleFullscreen}
+      notify={notify}
+    />
+  </Suspense>;
+  if (document.kind === 'image') return <div className="image-viewer-host" ref={printRef}><Suspense fallback={<div className="viewer-empty">Chargement de l’image…</div>}><ImageViewer document={document} fileContextItems={fileContextItems} onOpenPath={onOpenPath} onReadout={onReadout} onOpenInStudio={onOpenInStudio} /></Suspense></div>;
   if (document.kind === 'presentation') return <Suspense fallback={<div className="viewer-empty">Préparation du diaporama…</div>}><PresentationViewer document={document} fileContextItems={fileContextItems} onReadout={onReadout} /></Suspense>;
   if (document.kind === 'document' || document.kind === 'ebook') return <Suspense fallback={<div className="viewer-empty">Préparation du document…</div>}><OfficeDocumentViewer document={document} fileContextItems={fileContextItems} onReadout={onReadout} /></Suspense>;
   return <UnsupportedFile document={document} onOpenText={() => onChange(document.content)} />;
 }
 
-export function SettingsModal({ preferences, onChange, onClose, onClearRecents, onResetDefaults, onClearDrafts, onMoveToolbar, onToggleToolbar, onOpenShortcuts, onOpenWindowsDefaults, onOpenReleasePage, onCheckForUpdates, onOpenIndexedResult, onExportBackup, onImportBackup }: {
-  preferences: Preferences;
-  onChange: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
-  onClose: () => void;
-  onClearRecents: () => void;
-  onResetDefaults: () => void;
-  onClearDrafts: () => void;
-  onMoveToolbar: (action: ToolbarAction, direction: -1 | 1) => void;
-  onToggleToolbar: (action: ToolbarAction) => void;
-  onOpenShortcuts: () => void;
-  onOpenWindowsDefaults: () => void;
-  onOpenReleasePage: () => void;
-  onCheckForUpdates: () => Promise<boolean>;
-  onOpenIndexedResult: (path: string) => void;
-  onExportBackup: () => void;
-  onImportBackup: (file: File) => void;
-}) {
-  const backupInputRef = useRef<HTMLInputElement>(null);
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const [updateCheckStatus, setUpdateCheckStatus] = useState<'current' | null>(null);
-  const [updateError, setUpdateError] = useState('');
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
-  const tx = (key: string, fallback?: string) => {
-    const value = tLang(preferences.language, key);
-    return value === key ? fallback ?? key : value;
-  };
-  const checkUpdates = async () => {
-    setCheckingUpdates(true);
-    setUpdateError('');
-    setUpdateInfo(null);
-    setUpdateCheckStatus(null);
-    let foundIntegratedUpdate = false;
-    try {
-      if (isTauri()) {
-        foundIntegratedUpdate = await onCheckForUpdates();
-        if (!foundIntegratedUpdate) setUpdateCheckStatus('current');
-      } else {
-        setUpdateInfo(await checkForUpdate(APP_VERSION));
-      }
-    } catch (error) {
-      const fallback = tx('settings.updateError', 'Update check failed.');
-      const detail = getUpdateErrorDetail(error);
-      setUpdateError(detail
-        ? `${fallback} ${preferences.language === 'fr' ? 'Détail :' : 'Details:'} ${detail}`
-        : fallback);
-      setUpdateInfo(null);
-    } finally {
-      setCheckingUpdates(false);
-    }
-    if (foundIntegratedUpdate) onClose();
-  };
-  const toolbarLabels: Record<ToolbarAction, string> = {
-    search: tx('settings.toolbarSearch', 'Search'), edit: tx('settings.toolbarEdit', 'Edit'), save: tx('settings.toolbarSave', 'Save'),
-    print: tx('settings.toolbarPrint', 'Print'), info: tx('settings.toolbarInfo', 'File information'), group: tx('settings.toolbarGroup', 'Add to group'), close: tx('settings.toolbarClose', 'Close file'),
-  };
-  const toolbarIcons: Record<ToolbarAction, ReactNode> = { search: <Search size={14} />, edit: <Pencil size={14} />, save: <Save size={14} />, print: <Printer size={14} />, info: <FileSearch size={14} />, group: <FolderPlus size={14} />, close: <X size={14} /> };
-  const orderedActions = [...preferences.toolbarOrder, ...TOOLBAR_ACTIONS.filter((action) => !preferences.toolbarOrder.includes(action))];
-  const accents: { value: Preferences['accent']; label: string }[] = [
-    { value: 'violet', label: 'Violet' }, { value: 'blue', label: preferences.language === 'fr' ? 'Bleu' : 'Blue' },
-    { value: 'mint', label: preferences.language === 'fr' ? 'Menthe' : 'Mint' }, { value: 'rose', label: preferences.language === 'fr' ? 'Rose' : 'Rose' },
-  ];
-
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <header className="settings-header"><div><span className="settings-icon"><Settings2 size={17} /></span><div><h2 id="settings-title">{tx('settings.title', 'Settings')}</h2><p>{tx('settings.subtitle', 'Make Noto yours.')}</p></div></div><button className="icon-action" type="button" title={tx('settings.done', 'Close')} aria-label={tx('settings.title', 'Settings')} onClick={onClose}><X size={18} /></button></header>
-      <div className="settings-body">
-        <section className="settings-section"><div className="settings-section-title"><span>{tx('settings.appearance', 'Appearance').toUpperCase()}</span><small>{tx('settings.appearanceDesc', 'Your space, your way.')}</small></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.theme', 'Theme')}</strong><small>{tx('settings.themeDesc', 'Choose how Noto looks.')}</small></div><div className="theme-picker">
-            <button className={preferences.theme === 'light' ? 'selected' : ''} type="button" onClick={() => onChange('theme', 'light')}><Sun size={15} />{tx('settings.themeLight', 'Light')}</button>
-            <button className={preferences.theme === 'dark' ? 'selected' : ''} type="button" onClick={() => onChange('theme', 'dark')}><Moon size={15} />{tx('settings.themeDark', 'Dark')}</button>
-          </div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.accent', 'Accent color')}</strong><small>{tx('settings.accentDesc', 'Color highlights across the interface.')}</small></div><div className="accent-picker" role="radiogroup" aria-label={tx('settings.accent', 'Accent color')}>
-            {accents.map((accent) => <button className={`accent-swatch accent-${accent.value} ${preferences.accent === accent.value ? 'selected' : ''}`} key={accent.value} type="button" role="radio" aria-checked={preferences.accent === accent.value} title={accent.label} aria-label={accent.label} onClick={() => onChange('accent', accent.value)} />)}
-          </div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.textSize', 'Text size')}</strong><small>{tx('settings.textSizeDesc', 'Reading comfort.')}</small></div><div className="select-wrap"><select value={preferences.textSize} aria-label={tx('settings.textSize', 'Text size')} onChange={(event) => onChange('textSize', Number(event.target.value))}><option value={14}>{preferences.language === 'fr' ? 'Compacte' : 'Compact'}</option><option value={16}>Standard</option><option value={18}>{preferences.language === 'fr' ? 'Confortable' : 'Comfortable'}</option><option value={20}>{preferences.language === 'fr' ? 'Grande' : 'Large'}</option></select><ChevronDown size={14} /></div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.language', 'Language')}</strong><small>{tx('settings.languageDesc', 'Choose the interface language.')}</small></div><div className="select-wrap"><select value={preferences.language} aria-label={tx('settings.language', 'Language')} onChange={(event) => onChange('language', event.target.value as Preferences['language'])}><option value="fr">{tx('settings.languageFr', 'Français')}</option><option value="en">{tx('settings.languageEn', 'English')}</option></select><ChevronDown size={14} /></div></div>
-        </section>
-        <section className="settings-section"><div className="settings-section-title"><span>{tx('settings.workspace', 'Workspace').toUpperCase()}</span><small>{tx('settings.workspaceDesc', 'Configure panels and toolbar.')}</small></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.compactToolbar', 'Compact toolbar')}</strong><small>{tx('settings.compactToolbarDesc', 'Hide labels to save space.')}</small></div><button className={`toggle ${preferences.compactToolbar ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.compactToolbar} onClick={() => onChange('compactToolbar', !preferences.compactToolbar)}><i /></button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.sidebarCollapsed', 'Compact sidebar')}</strong><small>{tx('settings.sidebarCollapsedDesc', 'Collapse navigation panel.')}</small></div><button className={`toggle ${preferences.sidebarCollapsed ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.sidebarCollapsed} onClick={() => onChange('sidebarCollapsed', !preferences.sidebarCollapsed)}><i /></button></div>
-          <div className="toolbar-customization"><div className="toolbar-customization-heading"><div><strong>{tx('settings.toolbarCommands', 'Toolbar commands')}</strong><small>{tx('settings.toolbarCommandsDesc', 'Hide or reorder them.')}</small></div><span>{preferences.language === 'fr' ? 'ORDRE' : 'ORDER'}</span></div>
-            {orderedActions.map((action, index) => {
-              const visible = !preferences.hiddenToolbarActions.includes(action);
-              return <div className={`toolbar-preference-row ${visible ? '' : 'muted'}`} key={action}>
-                <div className="toolbar-order-controls"><button type="button" title={preferences.language === 'fr' ? 'Monter' : 'Move up'} aria-label={`${preferences.language === 'fr' ? 'Monter' : 'Move up'} ${toolbarLabels[action]}`} disabled={index === 0} onClick={() => onMoveToolbar(action, -1)}><ArrowUp size={13} /></button><button type="button" title={preferences.language === 'fr' ? 'Descendre' : 'Move down'} aria-label={`${preferences.language === 'fr' ? 'Descendre' : 'Move down'} ${toolbarLabels[action]}`} disabled={index === orderedActions.length - 1} onClick={() => onMoveToolbar(action, 1)}><ArrowDown size={13} /></button></div>
-                <span className="toolbar-preference-icon">{toolbarIcons[action]}</span><span className="toolbar-preference-name">{toolbarLabels[action]}</span>
-                <button className={`toggle ${visible ? 'on' : ''}`} type="button" role="switch" aria-checked={visible} aria-label={`${preferences.language === 'fr' ? (visible ? 'Masquer' : 'Afficher') : (visible ? 'Hide' : 'Show')} ${toolbarLabels[action]}`} onClick={() => onToggleToolbar(action)}><i /></button>
-              </div>;
-            })}
-          </div>
-        </section>
-        <section className="settings-section"><div className="settings-section-title"><span>{tx('settings.editor', 'Editor').toUpperCase()}</span><small>{tx('settings.editorDesc', 'Options for quick edits.')}</small></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.editorFont', 'Editor font')}</strong><small>{tx('settings.editorFontDesc', 'Monospace font size.')}</small></div><div className="select-wrap"><select value={preferences.editorSize} onChange={(event) => onChange('editorSize', Number(event.target.value))}><option value={12}>12 px</option><option value={14}>14 px</option><option value={16}>16 px</option><option value={18}>18 px</option><option value={20}>20 px</option></select><ChevronDown size={14} /></div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.lineNumbers', 'Line numbers')}</strong><small>{tx('settings.lineNumbersDesc', 'Find your way in the file.')}</small></div><button className={`toggle ${preferences.lineNumbers ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.lineNumbers} onClick={() => onChange('lineNumbers', !preferences.lineNumbers)}><i /></button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.wordWrap', 'Word wrap')}</strong><small>{tx('settings.wordWrapDesc', 'Wrap long lines.')}</small></div><button className={`toggle ${preferences.wordWrap ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.wordWrap} onClick={() => onChange('wordWrap', !preferences.wordWrap)}><i /></button></div>
-        </section>
-        <section className="settings-section"><div className="settings-section-title"><span>{tx('settings.windows', 'Windows & Associations').toUpperCase()}</span><small>{tx('settings.windowsDesc', 'Stay in control of default apps.')}</small></div>
-          <div className="setting-row windows-defaults-row"><div className="setting-label"><strong>{tx('settings.defaultApps', 'Default apps')}</strong><small>{tx('settings.defaultAppsDesc', 'Windows lets you choose without silent replacement.')}</small></div><button className="subtle-button" type="button" disabled={!isTauri()} onClick={onOpenWindowsDefaults}><Globe2 size={14} />{tx('settings.openWindowsSettings', 'Open Windows Settings')}</button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.immersive', 'Open in immersive from Windows')}</strong><small>{tx('settings.immersiveDesc', 'Open an associated file without navigation.')}</small></div><button className={`toggle ${preferences.immersiveOnFileOpen ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.immersiveOnFileOpen} onClick={() => onChange('immersiveOnFileOpen', !preferences.immersiveOnFileOpen)}><i /></button></div>
-          <div className="integration-format-list" aria-label={preferences.language === 'fr' ? 'Formats déclarés par Noto' : 'Formats supported by Noto'}><span><strong>{preferences.language === 'fr' ? 'Texte & code' : 'Text & code'}</strong><small>TXT · MD · JSON · JS · CSS · YAML…</small></span><span><strong>{preferences.language === 'fr' ? 'Lecture' : 'Reading'}</strong><small>PDF · images · EPUB</small></span><span><strong>{preferences.language === 'fr' ? 'Données & documents' : 'Data & documents'}</strong><small>CSV · TSV · DOCX · ODT · PPTX · ODP</small></span></div>
-          <div className="settings-inline-note"><ShieldCheck size={14} />{preferences.language === 'fr' ? 'Noto ne modifie pas les applications par défaut sans votre accord. Les préférences se gèrent dans Windows.' : 'Noto never changes default apps without your permission. Manage preferences in Windows.'}</div>
-        </section>
-        <section className="settings-section settings-general"><div className="settings-section-title"><span>{tx('settings.general', 'General').toUpperCase()}</span></div>
-          <div className="setting-row update-setting-row"><div className="setting-label"><strong>{tx('settings.updates', 'Updates')}</strong><small>{isTauri()
-            ? (preferences.language === 'fr' ? 'Noto vérifie discrètement les versions stables au démarrage. Le téléchargement ne commence qu’avec votre accord et la signature est contrôlée avant installation ; aucun document ni chemin n’est transmis.' : 'Noto quietly checks for stable releases at startup. Downloads begin only with your approval, and the signature is checked before installation; no document or file path is sent.')
-            : (preferences.language === 'fr' ? 'Cette version web ne peut pas installer l’application Windows. Elle peut vérifier la version stable et ouvrir les téléchargements officiels, sans rien installer.' : 'This web version cannot install the Windows app. It can check the stable version and open official downloads, but cannot install anything.')}</small></div><button className="subtle-button update-check-button" type="button" disabled={checkingUpdates} onClick={() => void checkUpdates()}><RotateCcw size={13} className={checkingUpdates ? 'spin' : ''} /><span className="update-check-button-label">{checkingUpdates ? (preferences.language === 'fr' ? 'Vérification…' : 'Checking…') : tx('settings.checkUpdates', 'Check for updates')}</span></button></div>
-          {isTauri() && updateCheckStatus === 'current' && <div className="update-check-result" role="status"><span>{preferences.language === 'fr' ? `Noto est à jour · v${APP_VERSION}` : `Noto is up to date · v${APP_VERSION}`}</span></div>}
-          {!isTauri() && updateInfo && <div className={`update-check-result ${updateInfo.isNewer ? 'available' : ''}`} role="status"><span>{updateInfo.isNewer ? `${tx('settings.updateAvailable', 'An update is available')} · v${updateInfo.latestVersion}` : `${tx('settings.upToDate', 'Noto is up to date')} · v${updateInfo.currentVersion}`}</span>{updateInfo.isNewer && <button className="text-link" type="button" onClick={onOpenReleasePage}>{preferences.language === 'fr' ? 'Page des téléchargements' : 'Open downloads'} <span>→</span></button>}</div>}
-          {updateError && <div className="update-check-error" role="status">{updateError}</div>}
-          <div className="setting-row backup-setting-row"><div className="setting-label"><strong>{tx('settings.backup', 'Local backup')}</strong><small>{tx('settings.backupDesc', 'Export or import groups and settings; paths included, never file contents.')}</small></div><div className="backup-buttons"><button className="subtle-button" type="button" onClick={onExportBackup}><Download size={13} />{tx('settings.export', 'Export')}</button><button className="subtle-button" type="button" onClick={() => backupInputRef.current?.click()}><Upload size={13} />{tx('settings.import', 'Import')}</button><input ref={backupInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) onImportBackup(file); }} aria-label={preferences.language === 'fr' ? 'Choisir une sauvegarde Noto à importer' : 'Choose a Noto backup to import'} /></div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.restoreSession', 'Restore desktop session')}</strong><small>{tx('settings.restoreSessionDesc', 'Keep open tab paths on this device without storing content.')}</small></div><button className={`toggle ${preferences.restoreSession ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.restoreSession} onClick={() => onChange('restoreSession', !preferences.restoreSession)}><i /></button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.draftRecovery', 'Local draft recovery')}</strong><small>{tx('settings.draftRecoveryDesc', 'Save unsaved text edits locally. Off by default; turning it off clears drafts after confirmation.')}</small></div><button className={`toggle ${preferences.draftRecoveryEnabled ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.draftRecoveryEnabled} onClick={() => onChange('draftRecoveryEnabled', !preferences.draftRecoveryEnabled)}><i /></button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.draftRetention', 'Draft retention')}</strong><small>{tx('settings.draftRetentionDesc', 'Older drafts are removed on next access.')}</small></div><div className="draft-retention-actions"><div className="select-wrap"><select disabled={!preferences.draftRecoveryEnabled} value={preferences.draftRetentionDays} onChange={(event) => onChange('draftRetentionDays', Number(event.target.value) as Preferences['draftRetentionDays'])}><option value={1}>{preferences.language === 'fr' ? '1 jour' : '1 day'}</option><option value={7}>{preferences.language === 'fr' ? '7 jours' : '7 days'}</option><option value={30}>{preferences.language === 'fr' ? '30 jours' : '30 days'}</option></select><ChevronDown size={14} /></div><button className="subtle-button" type="button" onClick={onClearDrafts}><Trash2 size={13} />{tx('settings.clear', 'Clear')}</button></div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.recentLimit', 'Recent files limit')}</strong><small>{tx('settings.recentLimitDesc', 'Local limit for the recents list.')}</small></div><div className="select-wrap"><select value={preferences.recentLimit} onChange={(event) => onChange('recentLimit', Number(event.target.value) as Preferences['recentLimit'])}><option value={4}>4</option><option value={8}>8</option><option value={12}>12</option><option value={20}>20</option></select><ChevronDown size={14} /></div></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.hidePaths', 'Hide paths')}</strong><small>{tx('settings.hidePathsDesc', 'Replace visible paths with a discreet label.')}</small></div><button className={`toggle ${preferences.hidePaths ? 'on' : ''}`} type="button" role="switch" aria-checked={preferences.hidePaths} onClick={() => onChange('hidePaths', !preferences.hidePaths)}><i /></button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.localHistory', 'Local history')}</strong><small>{tx('settings.localHistoryDesc', 'Clear the recent files list.')}</small></div><button className="subtle-button" type="button" onClick={onClearRecents}><RotateCcw size={14} />{tx('settings.clear', 'Clear')}</button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.shortcuts', 'Keyboard shortcuts')}</strong><small>{tx('settings.shortcutsDesc', 'Show the quick commands list.')}</small></div><button className="subtle-button" type="button" onClick={onOpenShortcuts}><Keyboard size={14} />{tx('settings.view', 'View')}</button></div>
-          <div className="setting-row"><div className="setting-label"><strong>{tx('settings.reset', 'Settings')}</strong><small>{tx('settings.resetDesc', 'Restore the default visual and editor settings.')}</small></div><button className="subtle-button" type="button" onClick={onResetDefaults}><RotateCcw size={14} />{tx('settings.resetAll', 'Restore all')}</button></div>
-        </section>
-        <LocalSearchPanel language={preferences.language} hidePaths={preferences.hidePaths} onOpenFile={onOpenIndexedResult} />
-        <section className="settings-section settings-thanks"><div className="settings-section-title"><span>{tx('settings.thanks', 'Thanks').toUpperCase()}</span></div>
-          <div className="thanks-card"><span className="thanks-icon" aria-hidden="true"><Heart size={16} /></span><div className="thanks-copy"><strong>{tx('settings.thanksTitle', 'Noto by Louxos')}</strong><p>{tx('settings.thanksText', 'Noto is imagined and developed by Louis — Louxos, founder of Louxos Corporation, with the Louxos Corporation collective.')}</p><div className="thanks-links"><a href="https://louxos-corporation.netlify.app" target="_blank" rel="noreferrer">{tx('settings.thanksLink', 'louxos-corporation.netlify.app')}</a><span aria-hidden="true">·</span><a href="https://louxos-corporation.netlify.app/#equipe" target="_blank" rel="noreferrer">{tx('settings.thanksTeam', 'Meet the team')}</a></div></div></div>
-        </section>
-        <div className="settings-privacy"><ShieldCheck size={15} /><span>{tx('settings.privacy', 'Your documents stay on this device.')}</span></div>
-      </div>
-      <footer className="settings-footer"><span>Noto <i>·</i> {tx('settings.version', 'Version')} {APP_VERSION}</span><button className="secondary-button" type="button" onClick={onClose}>{tx('settings.done', 'Done')}</button></footer>
-    </section>
-  </div>;
-}
+export { SettingsModal } from './components/SettingsModal';

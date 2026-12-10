@@ -5,8 +5,12 @@ Noto est une application locale composée d’une interface React/Vite et d’un
 ## Couches
 
 - `index.html` et `public/boot.css`/`public/boot.js` affichent un écran de démarrage autonome avant React, puis le retirent à la première image de l’application ; les chargements d’opérations longs annoncent une aide après un délai.
-- `src/App.tsx` orchestre onglets, récents, groupes, menus applicatifs et contextuels, éditeur, recherche, paramètres et opérations de fichiers.
-- `src/components/FolderSearchDialog.tsx`, `TextDiffDialog.tsx` et `WelcomeDialog.tsx` portent l’accueil, la recherche locale à la demande et la comparaison côte à côte.
+- `src/App.tsx` orchestre onglets, récents, groupes, menus applicatifs et contextuels, éditeur, recherche, inspection automatique en tâche de fond et opérations de fichiers.
+- `src/components/SettingsModal.tsx` structure les préférences en douze rubriques thématiques avec recherche instantanée ; `src/components/QuickConverterDialog.tsx` propose les conversions locales rapides appuyées sur le registre d’opérations.
+- `src/components/FileExplorerScreen.tsx` et `src/lib/fileExplorer.ts` portent l’explorateur de dossiers intégré (commandes Tauri confinées aux racines autorisées dans `src-tauri/src/main.rs`, API File System Access ou repli d’import navigateur).
+- `src/lib/docSecurity/` (`analyzer.ts`, `pdfScanner.ts`, `officeScanner.ts`, `textScanner.ts`, `unicodeScanner.ts`, `promptScanner.ts`), `src/components/SecurityReportDialog.tsx` et `src/components/NotificationTray.tsx` assurent l’inspection locale en lecture seule des contenus cachés et instructions suspectes ainsi que les notifications non bloquantes (`src/lib/taskNotifications.ts`).
+- `src/components/MarkdownToolbar.tsx` et `src/lib/versionHistory.ts` complètent l’édition Markdown/texte et les instantanés locaux bornés.
+- `src/components/FolderSearchDialog.tsx`, `src/components/TextDiffDialog.tsx` et `src/components/WelcomeDialog.tsx` portent l’accueil, la recherche locale à la demande et la comparaison multi-format (texte côte à côte/unifié, PDF, images, binaire SHA-256).
 - `src/lib/folderSearch.ts` borne la recherche aux dossiers choisis et formats texte ; `src/lib/searchFolders.ts` ne mémorise que les emplacements épinglés. `src/lib/textDiff.ts` compare les lignes avec un plafond de calcul.
 - `src/lib/pdfState.ts` persiste uniquement page courante et pages signet, sous une clé locale hachée ; le contenu du PDF n’est pas enregistré.
 - `src/components/WorkspaceTools.tsx` regroupe menus, menu contextuel accessible, palette, dialogues de groupes et aide des raccourcis.
