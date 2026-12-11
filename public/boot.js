@@ -34,14 +34,21 @@
   }, 15_000);
 
   // Échec réel de chargement d’un fichier de l’interface : on l’annonce au lieu
-  // de laisser un indicateur qui tourne indéfiniment.
+  // de laisser un indicateur qui tourne indéfiniment. Les scripts module signalent
+  // leur échec sur window (pas sur l’élément), et une promesse rejetée peut aussi
+  // bloquer le démarrage : les deux cas sont annoncés explicitement.
+  const announceLoadFailure = () => {
+    if (exiting) return;
+    setStatus('Un fichier de l’interface n’a pas pu être chargé. Relancez Noto ; si le problème persiste, réinstallez l’application.');
+  };
   window.addEventListener('error', (event) => {
     if (exiting) return;
     const target = event.target;
-    if (target && target !== window && (target.src || target.href)) {
-      setStatus('Un fichier de l’interface n’a pas pu être chargé. Relancez Noto ; si le problème persiste, réinstallez l’application.');
+    if ((target && target !== window && (target.src || target.href)) || target === window) {
+      announceLoadFailure();
     }
   }, true);
+  window.addEventListener('unhandledrejection', announceLoadFailure, true);
 
   window.addEventListener('noto:boot-ready', () => {
     if (exiting) return;

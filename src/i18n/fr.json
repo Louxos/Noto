@@ -134,5 +134,71 @@
   "recents": {
     "eyebrow": "Votre historique local",
     "description": "Les fichiers que vous avez consultés récemment sur cet appareil."
+  },
+  "update": {
+    "eyebrow": "MISE À JOUR STABLE",
+    "close": "Fermer",
+    "title": {
+      "available": "Une version plus récente est prête",
+      "downloading": "Téléchargement en cours",
+      "installing": "Vérification et installation",
+      "done": "Mise à jour installée",
+      "error": "La mise à jour a échoué"
+    },
+    "version": {
+      "installed": "VERSION INSTALLÉE",
+      "new": "NOUVELLE VERSION",
+      "stable": "Stable"
+    },
+    "steps": {
+      "ariaLabel": "Étapes de la mise à jour",
+      "titles": {
+        "download": "Téléchargement",
+        "verify": "Vérification de la signature",
+        "install": "Installation",
+        "finished": "Terminé"
+      },
+      "states": {
+        "done": "Fait",
+        "active": "En cours",
+        "pending": "En attente"
+      }
+    },
+    "description": {
+      "available": "Noto a trouvé une version officielle. Lancez l’installation quand vous êtes prêt ; elle ne démarre pas sans votre accord.",
+      "downloading": "Téléchargement de l’installateur officiel. Vous pouvez suivre les données réellement reçues ci-dessous.",
+      "installing": "Le téléchargement est terminé. Noto vérifie la signature cryptographique puis lance l’installation.",
+      "done": "La nouvelle version est installée. Noto redémarre avec cette version.",
+      "error": "Noto n’a pas installé cette version. Votre installation actuelle reste en place."
+    },
+    "releaseNotes": {
+      "title": "À découvrir dans cette version",
+      "empty": "Une nouvelle version stable de Noto est disponible."
+    },
+    "progress": {
+      "download": "Téléchargement",
+      "installing": "Vérification et installation",
+      "inProgress": "En cours…",
+      "of": "sur",
+      "receivedUnknown": "reçus · taille totale inconnue",
+      "installingNote": "Vérification cryptographique puis installation de l’installeur.",
+      "ariaLabel": "Progression globale de la mise à jour"
+    },
+    "done": {
+      "state": "Mise à jour terminée",
+      "restart": "Noto redémarre avec la version"
+    },
+    "error": {
+      "state": "Aucune modification n’a été appliquée"
+    },
+    "trustNote": "Le paquet est téléchargé depuis les releases officielles de Noto et sa signature cryptographique est vérifiée avant l’installation. Aucun document ni chemin n’est transmis.",
+    "footer": {
+      "later": "Plus tard",
+      "install": "Télécharger et installer",
+      "downloading": "Téléchargement vérifié en cours…",
+      "installing": "Ne fermez pas la fenêtre de l’installeur.",
+      "close": "Fermer",
+      "retry": "Réessayer"
+    }
   }
 }

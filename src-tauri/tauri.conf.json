@@ -363,7 +363,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "untrusted comment: minisign public key: CE2B3D00FD2D39E4\nRWTkOS39AD0rztBMuLHRhoPG8LTWiWYA5lxxLcDaXEKte09TfgzzZJTW",
+      "pubkey": "RWTkOS39AD0rztBMuLHRhoPG8LTWiWYA5lxxLcDaXEKte09TfgzzZJTW",
       "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/Louxos/Noto/releases/latest/download/latest.json"

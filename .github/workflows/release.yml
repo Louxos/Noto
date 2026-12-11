@@ -355,8 +355,13 @@ jobs:
           $installer = $installers[0]
           $signaturePath = "$($installer.FullName).sig"
           if (-not (Test-Path -LiteralPath $signaturePath)) { throw "Tauri updater signature is missing: $signaturePath" }
-          $signature = (Get-Content -LiteralPath $signaturePath -Raw).Trim()
+          # tauri signer sign écrit la signature en base64 pur. Un fichier sig de style minisign
+          # (ligne « untrusted comment: » suivie du base64) serait base64-décodé tel quel par le
+          # plugin updater, qui rejette la valeur avec « Invalid symbol 32, offset 9 ». On conserve
+          # uniquement la ligne de payload base64 (dernière ligne non vide) et on la valide.
+          $signature = (Get-Content -LiteralPath $signaturePath | Where-Object { $_.Trim() -ne '' } | Select-Object -Last 1).Trim()
           if ([string]::IsNullOrWhiteSpace($signature)) { throw 'Tauri updater signature is empty.' }
+          if ($signature -notmatch '^[A-Za-z0-9+/]+={0,2}$') { throw "Tauri updater signature is not bare base64: $signature" }
           $notesPath = ".github/release-notes/$tag.md"
           $notes = if (Test-Path -LiteralPath $notesPath) { Get-Content -LiteralPath $notesPath -Raw } else { 'Une nouvelle version stable de Noto est disponible.' }
           $assetName = [Uri]::EscapeDataString($installer.Name)

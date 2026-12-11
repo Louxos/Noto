@@ -127,7 +127,7 @@ describe('ouverture par Windows', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuemax')).toBe('1000');
 
     finishDownload();
-    await waitFor(() => expect(screen.getByText('Vérification cryptographique en cours')).toBeTruthy(), ATTENTE);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Vérification et installation'), ATTENTE);
     await waitFor(() => expect(tauriRelaunch).toHaveBeenCalledOnce(), ATTENTE);
     expect(update.close).toHaveBeenCalledOnce();
   });
